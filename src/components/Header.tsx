@@ -2,6 +2,7 @@ import { ArrowRight, Heart, LogOut, Search, UserRound } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Brand } from "./Brand";
 import { useWishlist } from "../state/useWishlist";
 import { useAuth } from "../state/authContext";
 
@@ -29,10 +30,7 @@ export function Header() {
     <header className="site-header">
       <div className="header-inner">
         <div className="header-topline">
-          <Link className="brand" to="/" aria-label="Softish Store home">
-            <span className="brand-symbol" aria-hidden="true"><i /><i /><i /></span>
-            <span>softish<span className="brand-store">store</span></span>
-          </Link>
+          <Brand />
           <form className="header-search" onSubmit={submitSearch} role="search">
             <Search size={17} aria-hidden="true" />
             <label className="sr-only" htmlFor="header-search-input">Search games and software</label>

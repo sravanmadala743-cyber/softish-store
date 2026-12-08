@@ -4,6 +4,8 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { useAuth } from "../state/authContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { safeInAppReturnTo } from "../lib/navigation";
+import { Brand } from "../components/Brand";
+import storeLogo from "../assets/softish-store-logo.png";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -74,7 +76,7 @@ export function AuthPage() {
   return (
     <main className="auth-screen">
       <section className="auth-panel" aria-labelledby="auth-title">
-        <Link className="brand auth-brand" to="/auth" aria-label="Softish Store"><span className="brand-symbol" aria-hidden="true"><i /><i /><i /></span><span>softish<span className="brand-store">store</span></span></Link>
+        <Brand className="auth-brand" to="/auth" label="Softish Store sign in" />
         <span className="eyebrow eyebrow--rule">Everything digital. One destination.</span>
         <h1 id="auth-title">{mode === "signup" ? "Make room for discovery." : mode === "reset" ? "Get back to your account." : "A better place to find digital things."}</h1>
         <p className="auth-intro">Sign in to explore the marketplace, save products and publish software for review.</p>
@@ -102,7 +104,7 @@ export function AuthPage() {
         </>}
         <p className="auth-legal">By continuing, you agree to Softish's <Link to="/terms">terms</Link> and <Link to="/privacy">privacy notice</Link>.</p>
       </section>
-      <aside className="auth-aside" aria-hidden="true"><div className="auth-aside__mark">S<span>/</span></div><div className="auth-aside__line" /><p>Independent software.<br /><em>Carefully considered.</em></p><small>SOFTISH STORE&nbsp; / &nbsp;{mode === "signup" ? "JOIN" : "ACCESS"}</small></aside>
+      <aside className="auth-aside" aria-hidden="true"><img className="auth-aside__logo" src={storeLogo} alt="" /><div className="auth-aside__line" /><p>Independent software.<br /><em>Carefully considered.</em></p><small>SOFTISH STORE&nbsp; / &nbsp;{mode === "signup" ? "JOIN" : "ACCESS"}</small></aside>
     </main>
   );
 }
@@ -118,7 +120,7 @@ export function AuthCallbackPage() {
     sessionStorage.removeItem("softish:return-to");
     navigate(next, { replace: true });
   }, [configured, ready, user, navigate]);
-  return <main className="auth-screen auth-screen--callback"><section className="auth-panel"><Link className="brand auth-brand" to="/auth"><span className="brand-symbol" aria-hidden="true"><i /><i /><i /></span><span>softish<span className="brand-store">store</span></span></Link><span className="eyebrow eyebrow--rule">Account verification</span><h1>{message ? "Sign in could not be completed." : "Finishing up."}</h1><p className="auth-intro">{!configured ? "Supabase Auth is not configured for this deployment." : message || (ready ? "If you followed an email verification link, your address is now confirmed. Sign in to continue." : "Confirming your secure session with Supabase Auth…")}</p>{ready && !user && <Link className="button button--primary" to="/auth">Continue to sign in</Link>}</section></main>;
+  return <main className="auth-screen auth-screen--callback"><section className="auth-panel"><Brand className="auth-brand" to="/auth" /><span className="eyebrow eyebrow--rule">Account verification</span><h1>{message ? "Sign in could not be completed." : "Finishing up."}</h1><p className="auth-intro">{!configured ? "Supabase Auth is not configured for this deployment." : message || (ready ? "If you followed an email verification link, your address is now confirmed. Sign in to continue." : "Confirming your secure session with Supabase Auth…")}</p>{ready && !user && <Link className="button button--primary" to="/auth">Continue to sign in</Link>}</section></main>;
 }
 
 export function PasswordUpdatePage() {
@@ -135,5 +137,5 @@ export function PasswordUpdatePage() {
     catch (reason) { setError(friendlyError(reason)); }
     finally { setBusy(false); }
   }
-  return <main className="auth-screen auth-screen--callback"><section className="auth-panel"><Link className="brand auth-brand" to="/auth"><span className="brand-symbol" aria-hidden="true"><i /><i /><i /></span><span>softish<span className="brand-store">store</span></span></Link><span className="eyebrow eyebrow--rule">Password reset</span><h1>Choose a new password.</h1>{!configured ? <p className="auth-intro">Supabase Auth is not configured for this deployment.</p> : ready && !user ? <div className="integration-message"><strong>This reset link is missing or expired.</strong><p>Request another password reset from the sign-in page.</p><Link to="/auth?mode=reset">Request a new link</Link></div> : <form className="auth-form" onSubmit={(event) => void submit(event)}><label>New password<input required minLength={8} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p role="alert" className="form-alert form-alert--error">{error}</p>}{notice && <p role="status" className="form-alert form-alert--success">{notice}</p>}<button className="button button--primary auth-submit" disabled={busy}>{busy ? "Updating…" : "Update password"}<KeyRound size={16} /></button></form>}</section></main>;
+  return <main className="auth-screen auth-screen--callback"><section className="auth-panel"><Brand className="auth-brand" to="/auth" /><span className="eyebrow eyebrow--rule">Password reset</span><h1>Choose a new password.</h1>{!configured ? <p className="auth-intro">Supabase Auth is not configured for this deployment.</p> : ready && !user ? <div className="integration-message"><strong>This reset link is missing or expired.</strong><p>Request another password reset from the sign-in page.</p><Link to="/auth?mode=reset">Request a new link</Link></div> : <form className="auth-form" onSubmit={(event) => void submit(event)}><label>New password<input required minLength={8} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p role="alert" className="form-alert form-alert--error">{error}</p>}{notice && <p role="status" className="form-alert form-alert--success">{notice}</p>}<button className="button button--primary auth-submit" disabled={busy}>{busy ? "Updating…" : "Update password"}<KeyRound size={16} /></button></form>}</section></main>;
 }
