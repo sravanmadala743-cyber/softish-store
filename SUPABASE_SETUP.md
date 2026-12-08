@@ -2,7 +2,7 @@
 
 The frontend uses one Supabase project for Auth, Postgres, Storage, and Edge Functions. The connected project URL is `https://nxkbvlifcveobynwviin.supabase.co` (project ref `nxkbvlifcveobynwviin`). The browser uses the project's publishable key only.
 
-Live configuration checked on 2026-12-08: email/password signup is enabled and email confirmation is required. Google, Azure (Microsoft), and GitHub OAuth are disabled. The app checks the public Auth provider settings before starting OAuth and shows a provider-specific setup error when disabled. The marketplace schema, private bucket, and five Edge Functions are deployed to this project.
+Live configuration checked on 2026-12-08: email/password signup is enabled and email confirmation is required. Google and GitHub OAuth are enabled; Azure (Microsoft) is disabled and is not offered by the app. The app checks public Auth provider settings before starting OAuth. The marketplace schema, private bucket, and five Edge Functions are deployed to this project.
 
 ## Database and private storage
 
@@ -41,20 +41,22 @@ Keep `verify_jwt = true`. Supabase provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
 
 Email/password signup, login, verification callbacks, password reset and password update are implemented with Supabase Auth. Review the Auth email-confirmation setting, configure a production SMTP sender and verify that confirmation and reset email templates use the requested redirect URLs before release.
 
-Set the Supabase Auth **Site URL** to the deployed Pages origin. Replace `<USERNAME>` with the confirmed GitHub owner and add these redirect URLs to the Auth redirect allow list:
+The current Auth URL configuration was inspected on 2026-12-08: the **Site URL** is `http://localhost:3000` and the redirect allow list is empty. This makes Supabase fall back to localhost after OAuth instead of returning to Softish. Configure the production Auth URLs as follows:
 
-- `https://<USERNAME>.github.io/softish-store/auth/callback`
-- `https://<USERNAME>.github.io/softish-store/auth/reset`
+- **Site URL:** `https://sravanmadala743-cyber.github.io/softish-store/`
+- Add these exact URLs to the redirect allow list:
+
+- `https://sravanmadala743-cyber.github.io/softish-store/auth/callback`
+- `https://sravanmadala743-cyber.github.io/softish-store/auth/reset`
 - `http://localhost:5173/auth/callback`
 - `http://localhost:5173/auth/reset`
 
-Then configure each provider in **Authentication → Sign In / Providers**. The provider callback registered with Google, Microsoft Entra, and GitHub is the Supabase callback URL shown on that provider's Supabase settings page (normally `https://nxkbvlifcveobynwviin.supabase.co/auth/v1/callback`). The app callback above is the post-auth redirect URL and must be allow-listed separately.
+Configure the Google and GitHub provider callbacks as the Supabase callback URL shown on the provider settings page (normally `https://nxkbvlifcveobynwviin.supabase.co/auth/v1/callback`). The app callback above is the post-auth redirect URL and must be allow-listed separately.
 
 - **Google:** create a Web OAuth client in Google Cloud, authorize the Pages origin and `http://localhost:5173`, then add the Supabase callback URL as an authorized redirect URI. Enter the client ID and secret in Supabase.
-- **Microsoft:** register an Entra application with the Supabase callback URL as its Web redirect URI. Enter the client ID and secret in Supabase. The app requests the `email` scope required by Supabase Azure Auth.
 - **GitHub:** create an OAuth App, set its authorization callback to the Supabase callback URL, then enter its client ID and secret in Supabase.
 
-Until each provider is enabled and its credentials are configured, provider buttons show the provider-specific Supabase configuration error and do not start a redirect. The auth settings endpoint has been checked and all three are currently disabled. Do not place provider secrets in the frontend or repository.
+The app shows a provider-specific configuration error if Google or GitHub is disabled. Do not place provider secrets in the frontend or repository.
 
 ## Administrator bootstrap
 

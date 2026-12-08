@@ -11,10 +11,9 @@ export const supabase = isSupabaseConfigured
     })
   : null;
 
-export type OAuthProvider = "google" | "azure" | "github";
+export type OAuthProvider = "google" | "github";
 const oauthProviderNames: Record<OAuthProvider, string> = {
   google: "Google",
-  azure: "Microsoft",
   github: "GitHub",
 };
 

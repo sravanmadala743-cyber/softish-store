@@ -11,10 +11,6 @@ function GoogleMark() {
   return <svg aria-hidden="true" viewBox="0 0 18 18" width="18" height="18"><path fill="#4285F4" d="M17.64 9.2c0-.63-.06-1.24-.16-1.82H9v3.44h4.84a4.14 4.14 0 0 1-1.8 2.72v2.23h2.91c1.7-1.57 2.69-3.88 2.69-6.57Z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.23l-2.92-2.23c-.81.54-1.84.86-3.04.86-2.35 0-4.34-1.59-5.05-3.73H.94v2.3A9 9 0 0 0 9 18Z"/><path fill="#FBBC05" d="M3.95 10.67A5.42 5.42 0 0 1 3.67 9c0-.58.1-1.14.28-1.67v-2.3H.94A9 9 0 0 0 .0 9c0 1.45.35 2.82.94 4.03l3.01-2.36Z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.43 1.35L15 2.36A8.62 8.62 0 0 0 9 0 9 9 0 0 0 .94 5.03l3.01 2.3C4.66 5.17 6.65 3.58 9 3.58Z"/></svg>;
 }
 
-function MicrosoftMark() {
-  return <svg aria-hidden="true" viewBox="0 0 18 18" width="18" height="18"><path fill="#F25022" d="M1 1h7.2v7.2H1z"/><path fill="#7FBA00" d="M9.8 1H17v7.2H9.8z"/><path fill="#00A4EF" d="M1 9.8h7.2V17H1z"/><path fill="#FFB900" d="M9.8 9.8H17V17H9.8z"/></svg>;
-}
-
 function GitHubMark() {
   return <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.55.1.76-.24.76-.53v-2.04c-3.1.68-3.76-1.32-3.76-1.32-.5-1.3-1.24-1.65-1.24-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.73 1.16 1.73 1.16 1 1.71 2.62 1.22 3.26.93.1-.72.39-1.22.71-1.5-2.47-.28-5.07-1.24-5.07-5.5 0-1.22.44-2.22 1.16-3-.12-.28-.5-1.43.11-2.97 0 0 .95-.3 3.05 1.15a10.6 10.6 0 0 1 5.55 0c2.1-1.45 3.05-1.15 3.05-1.15.61 1.54.23 2.69.11 2.97.72.78 1.16 1.78 1.16 3 0 4.27-2.6 5.22-5.08 5.5.4.35.76 1.02.76 2.06V22c0 .3.2.64.77.53A11.1 11.1 0 0 0 12 .9Z"/></svg>;
 }
@@ -69,7 +65,7 @@ export function AuthPage() {
     }
   }
 
-  async function handleOAuth(provider: "google" | "azure" | "github") {
+  async function handleOAuth(provider: "google" | "github") {
     setError(""); setBusy(true);
     try { await signInWithOAuth(provider, returnTo); }
     catch (reason) { setError(friendlyError(reason)); setBusy(false); }
@@ -86,7 +82,6 @@ export function AuthPage() {
         {!configured ? <div className="integration-message" role="alert"><strong>Authentication is not configured.</strong><p>Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> to a local <code>.env</code>, or set the corresponding GitHub Actions repository variables for deployment. No account flow can run until a Supabase project is connected.</p></div> : <>
           {mode !== "reset" && <div className="auth-providers" aria-label="Sign in options">
             <button type="button" className="auth-provider" onClick={() => void handleOAuth("google")} disabled={busy}><GoogleMark /> Continue with Google</button>
-            <button type="button" className="auth-provider" onClick={() => void handleOAuth("azure")} disabled={busy}><MicrosoftMark /> Continue with Microsoft</button>
             <button type="button" className="auth-provider" onClick={() => void handleOAuth("github")} disabled={busy}><GitHubMark /> Continue with GitHub</button>
           </div>}
           {mode !== "reset" && <div className="auth-divider"><span />or use email<span /></div>}

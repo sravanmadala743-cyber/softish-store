@@ -44,6 +44,6 @@ New files remain in a private quarantine bucket. This project has no malware sca
 
 ## Live services and remaining setup
 
-The connected Supabase project has email signup enabled with email confirmation required. Google, Microsoft Entra and GitHub OAuth providers are currently disabled and need provider credentials; the sign-in screen checks their status and displays a setup message instead of redirecting to a disabled provider. Production SMTP, Auth site/redirect settings and a database-assigned administrator account also need owner configuration. GitHub Pages requires the two public Supabase repository variables and a successful Actions run. The repository owner and deployment URL are pending confirmation of the GitHub account.
+The connected Supabase project has email signup enabled with email confirmation required. Google and GitHub OAuth are enabled and checked by the sign-in screen; Microsoft/Azure is disabled and is not offered. Supabase Auth still needs a production Site URL and exact redirect allow-list entries before OAuth can return to GitHub Pages. Production SMTP and a database-assigned administrator account also need owner configuration. GitHub Pages uses the two public Supabase repository variables and the production workflow.
 
 No payment, purchase entitlement, customer installer delivery, desktop launcher, public support address or finalized legal policy is provided. See [SECURITY.md](./SECURITY.md) for the limits of file and moderation safety.

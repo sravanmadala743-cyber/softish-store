@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type PropsWithChildren } from "react";
 import type { AuthError, Session } from "@supabase/supabase-js";
-import { isSupabaseConfigured, requireEnabledOAuthProvider, supabase, type OAuthProvider } from "../lib/supabase";
+import { getAuthCallbackUrl, isSupabaseConfigured, requireEnabledOAuthProvider, supabase, type OAuthProvider } from "../lib/supabase";
 import { safeInAppReturnTo } from "../lib/navigation";
 import { AuthContext, type AuthContextValue } from "./authContext";
 
@@ -48,7 +48,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}auth/callback`,
+          emailRedirectTo: getAuthCallbackUrl(),
           data: { publisher_name: publisherName.trim() },
         },
       });
@@ -61,8 +61,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}auth/callback`,
-          ...(provider === "azure" ? { scopes: "email" } : {}),
+          redirectTo: getAuthCallbackUrl(),
         },
       });
       fail(error);
@@ -70,7 +69,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     async requestPasswordReset(email) {
       if (!supabase) throw new Error("Authentication is not configured. Add the Supabase project URL and publishable key.");
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}auth/reset`,
+        redirectTo: getAuthCallbackUrl("auth/reset"),
       });
       fail(error);
     },
