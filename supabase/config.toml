@@ -1,0 +1,23 @@
+﻿project_id = "nxkbvlifcveobynwviin"
+
+[api]
+enabled = true
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[functions.register-submission-file]
+verify_jwt = true
+
+[functions.begin-submission-upload]
+verify_jwt = true
+
+[functions.submit-submission]
+verify_jwt = true
+
+[functions.withdraw-submission]
+verify_jwt = true
+
+[functions.moderate-submission]
+verify_jwt = true
+

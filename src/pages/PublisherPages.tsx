@@ -1,0 +1,458 @@
+import { useCallback, useEffect, useState, type FormEvent, type ChangeEvent } from "react";
+import { AlertTriangle, ArrowRight, ArrowUpRight, ChevronDown, FileArchive, FileCheck2, FileWarning, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Trash2, UploadCloud } from "lucide-react";
+import * as tus from "tus-js-client";
+import { Link, useSearchParams } from "react-router-dom";
+import { useAuth } from "../state/authContext";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import { supabase, supabaseUrl } from "../lib/supabase";
+import { gameGenres, softwareCategories, type ProductType } from "../data/products";
+
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
+const MAX_SUBMISSION_SIZE = 200 * 1024 * 1024;
+const ACCEPTED_EXTENSIONS = ["exe", "msi", "zip", "7z", "rar", "msix"];
+const OPERATING_SYSTEMS = ["Windows", "macOS", "Linux"];
+const LICENSE_OPTIONS = [
+  ["open-source", "Open-source"], ["freeware", "Freeware"], ["free-commercial", "Free commercial"],
+  ["paid-commercial", "Paid commercial"], ["unknown", "Other / not confirmed"],
+] as const;
+const RIGHTS_TEXT = "I confirm that I own or have permission to distribute all submitted files and associated intellectual property.";
+
+type SubmissionStatus = "draft" | "uploading" | "pending_review" | "under_review" | "approved" | "rejected" | "withdrawn";
+type Submission = {
+  id: string; owner_id: string; publisher_name: string; contact_email: string;
+  product_name: string; product_type: ProductType; category: string; short_description: string;
+  description: string; version: string; operating_systems: string[]; license: string;
+  license_type: string; official_website: string | null; status: SubmissionStatus;
+  rejection_reason: string | null; created_at: string; updated_at: string;
+};
+type SubmittedFile = {
+  id: string; submission_id: string; original_filename: string; storage_path: string;
+  byte_size: number; content_type: string; sha256: string; safety_status: string;
+  malware_scan_status: string; created_at: string;
+};
+type QueueItem = { id: string; file: File; state: "queued" | "uploading" | "complete" | "error"; progress: number; error?: string; path?: string };
+type SubmissionRecords = { submissions: Submission[]; files: SubmittedFile[]; error: string };
+type ModerationLog = { id: string; action: string; reason: string | null; created_at: string; submission_id: string | null };
+type ModerationRecords = { authorized: boolean; submissions: Submission[]; files: SubmittedFile[]; logs: ModerationLog[]; error: string };
+
+function readableSize(bytes: number) {
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function displayDate(date: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(date));
+}
+
+function statusLabel(status: SubmissionStatus) {
+  return status.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "The request could not be completed. Please try again.";
+}
+
+async function requestSubmissionRecords(userId: string): Promise<SubmissionRecords> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { data, error } = await supabase.from("product_submissions")
+    .select("id,owner_id,publisher_name,contact_email,product_name,product_type,category,short_description,description,version,operating_systems,license,license_type,official_website,status,rejection_reason,created_at,updated_at")
+    .eq("owner_id", userId).order("created_at", { ascending: false });
+  if (error) throw error;
+  const submissions = (data ?? []) as Submission[];
+  if (!submissions.length) return { submissions, files: [], error: "" };
+  const { data: fileData, error: fileError } = await supabase.from("submission_files")
+    .select("id,submission_id,original_filename,storage_path,byte_size,content_type,sha256,safety_status,malware_scan_status,created_at")
+    .in("submission_id", submissions.map((submission) => submission.id));
+  return { submissions, files: (fileData ?? []) as SubmittedFile[], error: fileError?.message ?? "" };
+}
+
+async function requestModerationRecords(userId: string): Promise<ModerationRecords> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { data: role, error: roleError } = await supabase.from("admin_roles").select("role").eq("user_id", userId).maybeSingle();
+  if (roleError) return { authorized: false, submissions: [], files: [], logs: [], error: roleError.message };
+  if (role?.role !== "admin") return { authorized: false, submissions: [], files: [], logs: [], error: "" };
+  const { data, error: queryError } = await supabase.from("product_submissions")
+    .select("id,owner_id,publisher_name,contact_email,product_name,product_type,category,short_description,description,version,operating_systems,license,license_type,official_website,status,rejection_reason,created_at,updated_at")
+    .order("created_at", { ascending: false }).limit(100);
+  if (queryError) return { authorized: true, submissions: [], files: [], logs: [], error: queryError.message };
+  const submissions = (data ?? []) as Submission[];
+  let files: SubmittedFile[] = [];
+  let error = "";
+  if (submissions.length) {
+    const { data: fileRows, error: fileError } = await supabase.from("submission_files")
+      .select("id,submission_id,original_filename,storage_path,byte_size,content_type,sha256,safety_status,malware_scan_status,created_at")
+      .in("submission_id", submissions.map((submission) => submission.id));
+    if (fileError) error = fileError.message;
+    files = (fileRows ?? []) as SubmittedFile[];
+  }
+  const { data: logRows, error: logError } = await supabase.from("moderation_logs")
+    .select("id,action,reason,created_at,submission_id").order("created_at", { ascending: false }).limit(30);
+  if (logError && !error) error = logError.message;
+  return { authorized: true, submissions, files, logs: (logRows ?? []) as ModerationLog[], error };
+}
+
+function fieldStorageName(fileName: string) {
+  return fileName.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/_+/g, "_");
+}
+
+function tusEndpoint() {
+  const override = import.meta.env.VITE_SUPABASE_STORAGE_TUS_URL as string | undefined;
+  if (override?.trim()) return override.trim();
+  const url = new URL(supabaseUrl);
+  if (url.hostname.endsWith(".supabase.co")) {
+    const ref = url.hostname.split(".")[0];
+    return `https://${ref}.storage.supabase.co/storage/v1/upload/resumable`;
+  }
+  return `${url.origin}${url.pathname.replace(/\/$/, "")}/storage/v1/upload/resumable`;
+}
+
+function useSubmissionRecords() {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [files, setFiles] = useState<SubmittedFile[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async (showLoading = true) => {
+    if (!supabase || !userId) { if (showLoading) setLoading(false); return; }
+    if (showLoading) { setLoading(true); setError(""); }
+    try {
+      const result = await requestSubmissionRecords(userId);
+      setSubmissions(result.submissions); setFiles(result.files); setError(result.error);
+    } catch (requestError) {
+      setError(errorMessage(requestError)); setSubmissions([]); setFiles([]);
+    } finally { setLoading(false); }
+  }, [userId]);
+  useEffect(() => {
+    if (!userId || !supabase) return;
+    let active = true;
+    void requestSubmissionRecords(userId).then((result) => {
+      if (!active) return;
+      setSubmissions(result.submissions); setFiles(result.files); setError(result.error); setLoading(false);
+    }, (requestError: unknown) => {
+      if (!active) return;
+      setError(errorMessage(requestError)); setSubmissions([]); setFiles([]); setLoading(false);
+    });
+    return () => { active = false; };
+  }, [userId]);
+  return { submissions, files, loading, error, refresh, setError };
+}
+
+export function PublisherSubmissionPage() {
+  const { user, session } = useAuth();
+  const [searchParams] = useSearchParams();
+  const draftId = searchParams.get("draft") ?? "";
+  const [publisherName, setPublisherName] = useState(String(user?.user_metadata.publisher_name ?? ""));
+  const [contactEmail, setContactEmail] = useState(user?.email ?? "");
+  const [name, setName] = useState("");
+  const [type, setType] = useState<ProductType>("software");
+  const [category, setCategory] = useState(softwareCategories[0]);
+  const [shortDescription, setShortDescription] = useState("");
+  const [description, setDescription] = useState("");
+  const [version, setVersion] = useState("");
+  const [systems, setSystems] = useState<string[]>([]);
+  const [license, setLicense] = useState("");
+  const [licenseType, setLicenseType] = useState("unknown");
+  const [officialWebsite, setOfficialWebsite] = useState("");
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [existingFiles, setExistingFiles] = useState<SubmittedFile[]>([]);
+  const [draftLoadState, setDraftLoadState] = useState<{ id: string; complete: boolean }>({ id: "", complete: false });
+  const loadingDraft = Boolean(draftId) && !(draftLoadState.id === draftId && draftLoadState.complete);
+  const [submissionId, setSubmissionId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [progress, setProgress] = useState("");
+  const categories = type === "game" ? gameGenres : softwareCategories;
+  const totalSize = existingFiles.reduce((sum, item) => sum + item.byte_size, 0) + queue.reduce((sum, item) => sum + item.file.size, 0);
+  useDocumentTitle("Publish your software");
+
+  useEffect(() => {
+    let active = true;
+    if (!draftId || !supabase || !user) return () => { active = false; };
+    void (async () => {
+      const { data, error: draftError } = await supabase.from("product_submissions").select("*")
+        .eq("id", draftId).eq("owner_id", user.id).maybeSingle();
+      if (!active) return;
+      if (draftError || !data || !["draft", "uploading", "rejected"].includes(data.status)) {
+        setError(draftError?.message ?? "This submission is unavailable for editing."); setDraftLoadState({ id: draftId, complete: true }); return;
+      }
+      setError("");
+      setSubmissionId(data.id); setPublisherName(data.publisher_name); setContactEmail(data.contact_email);
+      setName(data.product_name); setType(data.product_type); setCategory(data.category);
+      setShortDescription(data.short_description); setDescription(data.description); setVersion(data.version);
+      setSystems(data.operating_systems ?? []); setLicense(data.license); setLicenseType(data.license_type);
+      setOfficialWebsite(data.official_website ?? "");
+      const { data: files, error: fileError } = await supabase.from("submission_files")
+        .select("id,submission_id,original_filename,storage_path,byte_size,content_type,sha256,safety_status,malware_scan_status,created_at")
+        .eq("submission_id", draftId);
+      if (!active) return;
+      if (fileError) setError(fileError.message);
+      setExistingFiles((files ?? []) as SubmittedFile[]); setDraftLoadState({ id: draftId, complete: true });
+    })();
+    return () => { active = false; };
+  }, [draftId, user]);
+
+  function handleTypeChange(nextType: ProductType) {
+    setType(nextType);
+    setCategory(nextType === "game" ? gameGenres[0] : softwareCategories[0]);
+  }
+
+  function addFiles(event: ChangeEvent<HTMLInputElement>) {
+    setError("");
+    const nextFiles = Array.from(event.currentTarget.files ?? []);
+    const existingNames = new Set([...queue.map((item) => item.file.name.toLowerCase()), ...existingFiles.map((item) => item.original_filename.toLowerCase())]);
+    const accepted: QueueItem[] = [];
+    for (const file of nextFiles) {
+      const extension = file.name.split(".").at(-1)?.toLowerCase() ?? "";
+      if (!ACCEPTED_EXTENSIONS.includes(extension)) { setError(`${file.name}: unsupported file extension.`); continue; }
+      if (file.size <= 0 || file.size > MAX_FILE_SIZE) { setError(`${file.name}: files must be between 1 byte and 50 MiB.`); continue; }
+      if (existingNames.has(file.name.toLowerCase())) { setError(`${file.name}: each filename must be unique in this submission.`); continue; }
+      existingNames.add(file.name.toLowerCase());
+      accepted.push({ id: crypto.randomUUID(), file, state: "queued", progress: 0 });
+    }
+    if (existingFiles.reduce((sum, item) => sum + item.byte_size, 0) + queue.reduce((sum, item) => sum + item.file.size, 0) + accepted.reduce((sum, item) => sum + item.file.size, 0) > MAX_SUBMISSION_SIZE) {
+      setError("A submission can include up to 200 MiB across all files.");
+      event.currentTarget.value = "";
+      return;
+    }
+    setQueue((current) => [...current, ...accepted]);
+    event.currentTarget.value = "";
+  }
+
+  async function startTusUpload(file: File, path: string, itemId: string, activeSubmissionId: string) {
+    if (!session || !supabase) throw new Error("Your session expired. Sign in again before uploading.");
+    const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
+    await new Promise<void>((resolve, reject) => {
+      const upload = new tus.Upload(file, {
+        endpoint: tusEndpoint(),
+        retryDelays: [0, 1000, 3000, 5000],
+        headers: { authorization: `Bearer ${session.access_token}`, apikey: publishableKey },
+        metadata: { bucketName: "submission-quarantine", objectName: path, contentType: "application/octet-stream", cacheControl: "3600" },
+        uploadSize: file.size,
+        chunkSize: 6 * 1024 * 1024,
+        onError(uploadError) { reject(uploadError); },
+        onProgress(bytesUploaded, bytesTotal) {
+          const percent = Math.round(bytesUploaded / bytesTotal * 100);
+          setQueue((current) => current.map((item) => item.id === itemId ? { ...item, progress: percent } : item));
+          setProgress(`Uploading ${file.name} · ${percent}%`);
+        },
+        onSuccess() { resolve(); },
+      });
+      upload.start();
+    });
+    const { error: registerError } = await supabase.functions.invoke("register-submission-file", {
+      body: { submissionId: activeSubmissionId, storagePath: path, originalFilename: file.name },
+    });
+    if (registerError) throw registerError;
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(""); setProgress("");
+    try {
+      if (!supabase || !user) throw new Error("Supabase authentication is required to submit software.");
+      if (!rightsConfirmed) throw new Error("Confirm that you have rights to distribute these files before submitting.");
+      if (!queue.length && !existingFiles.length) throw new Error("Select at least one distribution file to submit.");
+      if (!systems.length) throw new Error("Choose at least one supported operating system.");
+      let idForUpload = submissionId;
+      if (!idForUpload) {
+        const profileResult = await supabase.from("publisher_profiles").upsert({
+          user_id: user.id, publisher_name: publisherName.trim(), contact_email: contactEmail.trim(),
+        }, { onConflict: "user_id" });
+        if (profileResult.error) throw profileResult.error;
+        const { data, error: createError } = await supabase.from("product_submissions").insert({
+          owner_id: user.id, publisher_name: publisherName.trim(), contact_email: contactEmail.trim(),
+          product_name: name.trim(), product_type: type, category, short_description: shortDescription.trim(),
+          description: description.trim(), version: version.trim(), operating_systems: systems,
+          license: license.trim(), license_type: licenseType,
+          official_website: officialWebsite.trim() || null, status: "draft", rights_confirmed: false,
+        }).select("id").single();
+        if (createError) throw createError;
+        idForUpload = data.id;
+        setSubmissionId(idForUpload);
+      }
+      const { error: beginError } = await supabase.functions.invoke("begin-submission-upload", { body: { submissionId: idForUpload } });
+      if (beginError) throw beginError;
+      for (const item of queue) {
+        if (item.state === "complete") continue;
+        const path = `${user.id}/${idForUpload}/${crypto.randomUUID()}_${fieldStorageName(item.file.name)}`;
+        setQueue((current) => current.map((entry) => entry.id === item.id ? { ...entry, state: "uploading", progress: 0, error: undefined, path } : entry));
+        try {
+          await startTusUpload(item.file, path, item.id, idForUpload);
+          setQueue((current) => current.map((entry) => entry.id === item.id ? { ...entry, state: "complete", progress: 100, path } : entry));
+        } catch (uploadError) {
+          setQueue((current) => current.map((entry) => entry.id === item.id ? { ...entry, state: "error", error: errorMessage(uploadError) } : entry));
+          throw new Error(`${item.file.name}: ${errorMessage(uploadError)}`);
+        }
+      }
+      const { error: submitError } = await supabase.functions.invoke("submit-submission", {
+        body: {
+          submissionId: idForUpload, rightsConfirmed,
+          metadata: { publisherName, contactEmail, name, type, category, shortDescription, description, version, operatingSystems: systems, license, licenseType, officialWebsite },
+        },
+      });
+      if (submitError) throw submitError;
+      setProgress("Submission received. Its files remain private while the team reviews the listing.");
+      window.location.assign(`${import.meta.env.BASE_URL}publisher?submitted=1`);
+    } catch (reason) { setError(errorMessage(reason)); }
+    finally { setBusy(false); }
+  }
+
+  async function removeQueued(id: string) {
+    const item = queue.find((entry) => entry.id === id);
+    if (item?.path && supabase) {
+      setBusy(true); setError("");
+      const { error: storageError } = await supabase.storage.from("submission-quarantine").remove([item.path]);
+      if (storageError) { setError(storageError.message); setBusy(false); return; }
+      const { error: metadataError } = await supabase.from("submission_files").delete().eq("storage_path", item.path);
+      if (metadataError) { setError(metadataError.message); setBusy(false); return; }
+    }
+    setQueue((current) => current.filter((entry) => entry.id !== id)); setBusy(false);
+  }
+
+  async function removeExistingFile(file: SubmittedFile) {
+    if (!supabase) return;
+    setBusy(true); setError("");
+    const { error: storageError } = await supabase.storage.from("submission-quarantine").remove([file.storage_path]);
+    if (storageError) { setError(storageError.message); setBusy(false); return; }
+    const { error: metadataError } = await supabase.from("submission_files").delete().eq("id", file.id);
+    if (metadataError) setError(metadataError.message);
+    else setExistingFiles((current) => current.filter((entry) => entry.id !== file.id));
+    setBusy(false);
+  }
+
+  return (
+    <main className="publisher-page page-frame">
+      <div className="publisher-page__intro"><Link to="/publisher" className="back-link">Publisher dashboard <ArrowRight size={15} /></Link><span className="eyebrow eyebrow--rule">Independent publishers</span><h1>Publish your software.</h1><p>Tell us about your application and send its distribution files for review. Listings are never published automatically.</p></div>
+      <div className="publisher-submit-layout">
+        <form className="publisher-form" onSubmit={(event) => void handleSubmit(event)}>
+          <section className="form-section"><span className="form-section__index">01 / Publisher</span><h2>Who is submitting?</h2><div className="form-grid"><label>Publisher name<input required maxLength={120} value={publisherName} onChange={(event) => setPublisherName(event.target.value)} autoComplete="organization" /></label><label>Contact email<input required type="email" maxLength={254} value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} autoComplete="email" /></label></div></section>
+          <section className="form-section"><span className="form-section__index">02 / Product</span><h2>About the product</h2><div className="form-grid"><label>Product type<select value={type} onChange={(event) => handleTypeChange(event.target.value as ProductType)}><option value="software">Software</option><option value="game">Game</option></select></label><label>Category<select required value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((option) => <option key={option} value={option}>{option}</option>)}</select></label><label className="form-grid__full">Product name<input required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label><label className="form-grid__full">Short description <small>{shortDescription.length}/240</small><textarea required minLength={20} maxLength={240} rows={3} value={shortDescription} onChange={(event) => setShortDescription(event.target.value)} /></label><label className="form-grid__full">Detailed description<textarea required minLength={40} maxLength={8000} rows={6} value={description} onChange={(event) => setDescription(event.target.value)} /></label><label>Version<input required maxLength={80} placeholder="For example: 1.0.0" value={version} onChange={(event) => setVersion(event.target.value)} /></label><label>License category<select value={licenseType} onChange={(event) => setLicenseType(event.target.value)}>{LICENSE_OPTIONS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><label>License name<input required maxLength={160} placeholder="For example: MIT License" value={license} onChange={(event) => setLicense(event.target.value)} /></label><label>Official website <small>Optional</small><input type="url" placeholder="https://" value={officialWebsite} onChange={(event) => setOfficialWebsite(event.target.value)} /></label></div><fieldset className="os-fieldset"><legend>Supported operating systems</legend>{OPERATING_SYSTEMS.map((system) => <label key={system}><input type="checkbox" checked={systems.includes(system)} onChange={(event) => setSystems((current) => event.target.checked ? [...current, system] : current.filter((item) => item !== system))} />{system}</label>)}</fieldset></section>
+          <section className="form-section">
+            <span className="form-section__index">03 / Distribution files</span>
+            <h2>Choose the files to review</h2>
+            <p className="form-section__help">Accepted: .exe, .msi, .zip, .7z, .rar and .msix. Files are limited to 50 MiB each and 200 MiB per submission.</p>
+            <label className="file-picker">
+              <input type="file" multiple accept=".exe,.msi,.zip,.7z,.rar,.msix" disabled={busy || loadingDraft} onChange={addFiles} />
+              <UploadCloud size={23} /><strong>{submissionId ? "Add files to this draft" : "Choose one or more files"}</strong>
+              <span>Files upload directly to private quarantine storage.</span>
+            </label>
+            {(existingFiles.length > 0 || queue.length > 0) && <div className="upload-list" aria-live="polite">
+              {existingFiles.map((file) => <div className="upload-file" key={file.id}>
+                <span className="upload-file__icon"><FileCheck2 size={17} /></span>
+                <div className="upload-file__main"><strong>{file.original_filename}</strong><small>{readableSize(file.byte_size)} · validated and quarantined · unverified by malware scanner</small></div>
+                <button type="button" className="remove-file" aria-label={"Remove " + file.original_filename} disabled={busy} onClick={() => void removeExistingFile(file)}><Trash2 size={16} /></button>
+                <span className="upload-file__size">{readableSize(file.byte_size)}</span>
+              </div>)}
+              {queue.map((item) => <div className="upload-file" key={item.id}>
+                <span className="upload-file__icon">{item.state === "complete" ? <FileCheck2 size={17} /> : item.state === "error" ? <FileWarning size={17} /> : <FileArchive size={17} />}</span>
+                <div className="upload-file__main"><strong>{item.file.name}</strong><small>{readableSize(item.file.size)}{item.state === "complete" ? " · validated and quarantined" : item.state === "error" ? " · " + item.error : item.state === "uploading" ? " · " + item.progress + "% uploaded" : " · ready"}</small>{item.state === "uploading" && <span className="upload-progress"><i style={{ width: String(item.progress) + "%" }} /></span>}</div>
+                <button type="button" className="remove-file" aria-label={"Remove " + item.file.name} disabled={busy} onClick={() => void removeQueued(item.id)}><Trash2 size={16} /></button>
+                <span className="upload-file__size">{readableSize(item.file.size)}</span>
+              </div>)}
+              <div className="upload-total"><span>Total upload size</span><strong>{readableSize(totalSize)} / 200 MiB</strong></div>
+            </div>}
+          </section>          <section className="form-section form-section--declaration"><span className="form-section__index">04 / Rights and review</span><h2>Distribution declaration</h2><label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} required /><span>{RIGHTS_TEXT}</span></label><p className="rights-text">You are responsible for the distribution rights and accuracy of this submission. Malware, unauthorized copyrighted software and files you do not have permission to distribute are prohibited. Submitted files remain private and are not made available to customers automatically.</p></section>
+          {error && <p className="form-alert form-alert--error" role="alert">{error}</p>}{progress && <p className="form-alert form-alert--success" role="status">{progress}</p>}
+          <div className="publisher-form__actions"><button className="button button--primary" disabled={busy || loadingDraft}>{busy ? <><LoaderCircle className="spin" size={16} /> Uploading and submitting…</> : submissionId ? "Resume upload and submit" : "Upload and submit for review"}<ArrowRight size={16} /></button><Link className="text-link" to="/publisher">Leave without saving <ArrowUpRight size={15} /></Link></div>
+        </form>
+        <aside className="publisher-guidance"><div className="guidance-block"><LockKeyhole size={18} /><span className="eyebrow">Private by default</span><h3>Files stay in quarantine.</h3><p>Uploads use a private Supabase Storage bucket. Softish does not expose public download URLs for submissions.</p></div><div className="guidance-block"><ShieldCheck size={18} /><span className="eyebrow">Reviewed by people</span><h3>Approval comes later.</h3><p>Submission metadata and file signatures are validated server-side, then queued for moderation. Uploading never publishes a listing.</p></div><div className="guidance-note"><AlertTriangle size={15} /><span>No malware scanner is configured yet. Uploaded files remain quarantined and are marked unverified.</span></div><Link className="text-link" to="/terms">Publisher terms and rights <ArrowUpRight size={14} /></Link></aside>
+      </div>
+    </main>
+  );
+}
+
+function SubmissionEditor({ submission, onSaved }: { submission: Submission; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!supabase) return;
+    const form = new FormData(event.currentTarget);
+    setBusy(true); setError("");
+    const { error: updateError } = await supabase.from("product_submissions").update({
+      publisher_name: String(form.get("publisher_name")).trim(), contact_email: String(form.get("contact_email")).trim(),
+      product_name: String(form.get("product_name")).trim(), category: String(form.get("category")).trim(),
+      short_description: String(form.get("short_description")).trim(), description: String(form.get("description")).trim(),
+      version: String(form.get("version")).trim(), license: String(form.get("license")).trim(),
+      official_website: String(form.get("official_website")).trim() || null,
+    }).eq("id", submission.id);
+    if (updateError) setError(updateError.message); else onSaved();
+    setBusy(false);
+  }
+  return <details className="submission-edit"><summary>Edit draft metadata <ChevronDown size={15} /></summary><form className="publisher-form publisher-form--compact" onSubmit={(event) => void save(event)}><div className="form-grid"><label>Publisher<input name="publisher_name" required defaultValue={submission.publisher_name} /></label><label>Contact email<input name="contact_email" required type="email" defaultValue={submission.contact_email} /></label><label>Product name<input name="product_name" required defaultValue={submission.product_name} /></label><label>Category<input name="category" required defaultValue={submission.category} /></label><label className="form-grid__full">Short description<textarea name="short_description" required minLength={20} maxLength={240} defaultValue={submission.short_description} /></label><label className="form-grid__full">Detailed description<textarea name="description" required minLength={40} maxLength={8000} rows={4} defaultValue={submission.description} /></label><label>Version<input name="version" required defaultValue={submission.version} /></label><label>License<input name="license" required defaultValue={submission.license} /></label><label className="form-grid__full">Official website<input name="official_website" type="url" defaultValue={submission.official_website ?? ""} /></label></div>{error && <p className="form-alert form-alert--error">{error}</p>}<button className="button button--primary" disabled={busy}>{busy ? "Saving…" : "Save metadata"}</button></form></details>;
+}
+
+export function PublisherDashboardPage() {
+  const { submissions, files, loading, error, refresh, setError } = useSubmissionRecords();
+  const [busyId, setBusyId] = useState("");
+  useDocumentTitle("Publisher dashboard");
+  async function withdraw(id: string) {
+    if (!supabase) return;
+    setBusyId(id); setError("");
+    const { error: invokeError } = await supabase.functions.invoke("withdraw-submission", { body: { submissionId: id } });
+    if (invokeError) setError(invokeError.message); else await refresh();
+    setBusyId("");
+  }
+  return <main className="dashboard-page page-frame"><div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Publisher workspace</span><h1>Your submissions</h1><p>Track review progress and update unpublished drafts.</p></div><Link className="button button--primary" to="/publish"><Plus size={16} /> New submission</Link></div>
+    {error && <p className="form-alert form-alert--error">{error}</p>}
+    {loading ? <div className="loading-state"><LoaderCircle className="spin" /> Loading your submissions…</div> : submissions.length === 0 ? <div className="publisher-empty"><span className="eyebrow">A clear page</span><h2>Your first submission starts here.</h2><p>Submit a legitimate game or software product for review. Its listing will stay private until an administrator approves it.</p><Link className="button button--primary" to="/publish">Publish your software <ArrowRight size={16} /></Link></div> : <div className="submission-list">{submissions.map((submission) => {
+      const attachedFiles = files.filter((file) => file.submission_id === submission.id);
+      return <article className="submission-card" key={submission.id}><div className="submission-card__top"><div><span className="eyebrow">{submission.product_type === "game" ? "Game" : "Software"} · Submitted {displayDate(submission.created_at)}</span><h2>{submission.product_name}</h2><p>{submission.publisher_name} · {submission.category}</p></div><span className={`status-pill status-pill--${submission.status}`}>{statusLabel(submission.status)}</span></div><div className="submission-card__meta"><span>{attachedFiles.length} {attachedFiles.length === 1 ? "file" : "files"}</span><span>Updated {displayDate(submission.updated_at)}</span><span>{submission.official_website ? <a href={submission.official_website} target="_blank" rel="noreferrer">Official website <ArrowUpRight size={12} /></a> : "No public website supplied"}</span></div>{attachedFiles.length > 0 && <div className="submission-file-list">{attachedFiles.map((file) => <span key={file.id}><FileArchive size={14} />{file.original_filename}<small>{readableSize(file.byte_size)} · {file.malware_scan_status === "not_configured" ? "unverified" : file.malware_scan_status}</small></span>)}</div>}{submission.rejection_reason && <div className="rejection-note"><strong>Review note</strong><p>{submission.rejection_reason}</p></div>}{["draft", "uploading", "rejected"].includes(submission.status) && <><Link className="text-link submission-continue" to={"/publish?draft=" + submission.id}>Continue this submission <ArrowRight size={14} /></Link><SubmissionEditor submission={submission} onSaved={() => void refresh()} /></>}{submission.status === "pending_review" && <button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void withdraw(submission.id)}>{busyId === submission.id ? "Withdrawing…" : "Withdraw pending submission"}</button>}</article>;
+    })}</div>}
+  </main>;
+}
+
+export function AdminModerationPage() {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const [authorized, setAuthorized] = useState<boolean | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [files, setFiles] = useState<SubmittedFile[]>([]);
+  const [logs, setLogs] = useState<ModerationLog[]>([]);
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState("");
+  useDocumentTitle("Moderation queue");
+
+  const refresh = useCallback(async (showLoading = true) => {
+    if (!supabase || !userId) { if (showLoading) { setLoading(false); setAuthorized(false); } return; }
+    if (showLoading) { setLoading(true); setError(""); }
+    try {
+      const result = await requestModerationRecords(userId);
+      setAuthorized(result.authorized); setSubmissions(result.submissions); setFiles(result.files); setLogs(result.logs); setError(result.error);
+    } catch (requestError) {
+      setAuthorized(false); setSubmissions([]); setFiles([]); setLogs([]); setError(errorMessage(requestError));
+    } finally { setLoading(false); }
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId || !supabase) return;
+    let active = true;
+    void requestModerationRecords(userId).then((result) => {
+      if (!active) return;
+      setAuthorized(result.authorized); setSubmissions(result.submissions); setFiles(result.files); setLogs(result.logs); setError(result.error); setLoading(false);
+    }, (requestError: unknown) => {
+      if (!active) return;
+      setAuthorized(false); setSubmissions([]); setFiles([]); setLogs([]); setError(errorMessage(requestError)); setLoading(false);
+    });
+    return () => { active = false; };
+  }, [userId]);
+
+  async function moderate(submissionId: string, action: string) {
+    if (!supabase) return;
+    const reason = reasons[submissionId] ?? "";
+    if (action === "reject" && reason.trim().length < 5) { setError("Add a rejection reason of at least five characters before rejecting."); return; }
+    setBusyId(submissionId); setError("");
+    const { error: actionError } = await supabase.functions.invoke("moderate-submission", { body: { submissionId, action, reason: reason.trim() || null } });
+    if (actionError) setError(actionError.message); else await refresh();
+    setBusyId("");
+  }
+
+  if (authorized === false && !loading) return <main className="dashboard-page page-frame"><span className="eyebrow eyebrow--rule">Restricted area</span><h1>Administrator access required.</h1><p>Your account does not have the database-assigned Softish administrator role.</p>{error && <p className="form-alert form-alert--error">{error}</p>}<Link className="button button--outline" to="/publisher">Return to your publisher dashboard</Link></main>;
+  return <main className="admin-page page-frame"><div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Softish operations</span><h1>Moderation queue</h1><p>Private submissions and their quarantined files.</p></div><span className="admin-seal"><LockKeyhole size={16} /> Database role protected</span></div>{error && <p className="form-alert form-alert--error">{error}</p>}{loading ? <div className="loading-state"><LoaderCircle className="spin" /> Loading moderation records…</div> : <><div className="submission-list">{submissions.map((submission) => {
+      const attachedFiles = files.filter((file) => file.submission_id === submission.id);
+      return <article className="submission-card admin-submission" key={submission.id}><div className="submission-card__top"><div><span className="eyebrow">{submission.product_type} · {submission.category} · {displayDate(submission.created_at)}</span><h2>{submission.product_name}</h2><p>{submission.publisher_name} · <a href={`mailto:${submission.contact_email}`}>{submission.contact_email}</a></p></div><span className={`status-pill status-pill--${submission.status}`}>{statusLabel(submission.status)}</span></div><p className="admin-description">{submission.short_description}</p><details className="admin-inspection"><summary>Inspect submission <ChevronDown size={15} /></summary><div className="admin-inspection__grid"><div><strong>Description</strong><p>{submission.description}</p></div><div><strong>Distribution details</strong><p>Version {submission.version} · {submission.operating_systems.join(", ")}</p><p>{submission.license} · {submission.license_type}</p>{submission.official_website && <a href={submission.official_website} target="_blank" rel="noreferrer">Official website <ArrowUpRight size={13} /></a>}</div><div><strong>Rights declaration</strong><p>{submission.status === "pending_review" || submission.status === "under_review" || submission.status === "approved" ? "Confirmed at submission" : "Not submitted"}</p></div></div><div className="admin-files"><strong>Uploaded file metadata</strong>{attachedFiles.length ? attachedFiles.map((file) => <div key={file.id} className="admin-file"><span><FileArchive size={15} />{file.original_filename}</span><small>{readableSize(file.byte_size)} · {file.content_type}</small><small>SHA-256&nbsp; <code>{file.sha256}</code></small><span className="status-pill status-pill--uploading">Quarantined · scanner {file.malware_scan_status.replaceAll("_", " ")}</span></div>) : <p>No files have passed server-side validation.</p>}</div></details>{submission.status === "pending_review" && <div className="moderation-actions"><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "under_review")}>Start review</button><button className="button button--primary button--small" disabled={busyId === submission.id || attachedFiles.length === 0} onClick={() => void moderate(submission.id, "approve")}>Approve listing</button></div>}{submission.status === "under_review" && <div className="moderation-actions moderation-actions--reject"><input aria-label={`Rejection reason for ${submission.product_name}`} placeholder="Reason required to reject" value={reasons[submission.id] ?? ""} onChange={(event) => setReasons((current) => ({ ...current, [submission.id]: event.target.value }))} /><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "reject")}>Reject</button><button className="button button--primary button--small" disabled={busyId === submission.id || attachedFiles.length === 0} onClick={() => void moderate(submission.id, "approve")}>Approve listing</button></div>}{submission.status === "approved" && <div className="moderation-actions"><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "suspend")}>Suspend listing</button><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "remove")}>Remove listing</button></div>}</article>;
+    })}</div>{!submissions.length && <div className="publisher-empty"><h2>No submissions are in the queue.</h2><p>Approved listings and recent moderation actions will appear here.</p></div>}<section className="audit-log"><span className="eyebrow">Review history</span><h2>Recent moderation actions</h2>{logs.length ? logs.map((log) => <div className="audit-row" key={log.id}><span>{log.action.replaceAll("_", " ")}</span><span>{log.submission_id ? `Submission ${log.submission_id.slice(0, 8)}` : "Listing action"}</span><span>{log.reason || "—"}</span><time>{displayDate(log.created_at)}</time></div>) : <p>No moderation actions have been recorded yet.</p>}</section></>}</main>;
+}
+

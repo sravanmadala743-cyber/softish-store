@@ -1,0 +1,73 @@
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { Footer } from "./components/Footer";
+import { Header } from "./components/Header";
+import { ScrollToTop } from "./components/ScrollToTop";
+import { AuthProvider } from "./state/AuthProvider";
+import { useAuth } from "./state/authContext";
+import { ProductProvider } from "./state/ProductProvider";
+import { WishlistProvider } from "./state/WishlistProvider";
+
+const AccountPage = lazy(() => import("./pages/AccountPage").then((module) => ({ default: module.AccountPage })));
+const AuthCallbackPage = lazy(() => import("./pages/AuthPage").then((module) => ({ default: module.AuthCallbackPage })));
+const AuthPage = lazy(() => import("./pages/AuthPage").then((module) => ({ default: module.AuthPage })));
+const PasswordUpdatePage = lazy(() => import("./pages/AuthPage").then((module) => ({ default: module.PasswordUpdatePage })));
+const AdminModerationPage = lazy(() => import("./pages/PublisherPages").then((module) => ({ default: module.AdminModerationPage })));
+const PublisherDashboardPage = lazy(() => import("./pages/PublisherPages").then((module) => ({ default: module.PublisherDashboardPage })));
+const PublisherSubmissionPage = lazy(() => import("./pages/PublisherPages").then((module) => ({ default: module.PublisherSubmissionPage })));
+const CatalogPage = lazy(() => import("./pages/CatalogPage").then((module) => ({ default: module.CatalogPage })));
+const HomePage = lazy(() => import("./pages/HomePage").then((module) => ({ default: module.HomePage })));
+const InfoPage = lazy(() => import("./pages/InfoPage").then((module) => ({ default: module.InfoPage })));
+const NotFoundPage = lazy(() => import("./pages/NotFoundPage").then((module) => ({ default: module.NotFoundPage })));
+const ProductPage = lazy(() => import("./pages/ProductPage").then((module) => ({ default: module.ProductPage })));
+const WishlistPage = lazy(() => import("./pages/WishlistPage").then((module) => ({ default: module.WishlistPage })));
+
+function RequireAuth() {
+  const { configured, ready, user } = useAuth();
+  const location = useLocation();
+  if (!configured) return <Navigate to="/auth" replace state={{ from: location }} />;
+  if (!ready) return <main className="auth-loading"><span className="loading-indicator" />Restoring your secure session…</main>;
+  if (!user) return <Navigate to="/auth" replace state={{ from: location }} />;
+  return <Outlet />;
+}
+
+function AuthEntry() {
+  const { configured, ready, user } = useAuth();
+  if (configured && ready && user) return <Navigate to="/" replace />;
+  return <AuthPage />;
+}
+
+function StorefrontLayout() {
+  return <WishlistProvider><ProductProvider><div className="site-shell"><a className="skip-link" href="#main-content">Skip to content</a><ScrollToTop /><Header /><div id="main-content"><Outlet /></div><Footer /></div></ProductProvider></WishlistProvider>;
+}
+
+function AppRoutes() {
+  return <Suspense fallback={<main className="auth-loading" role="status"><span className="loading-indicator" />Loading the Softish Storeâ€¦</main>}><Routes>
+    <Route path="/auth" element={<AuthEntry />} />
+    <Route path="/auth/callback" element={<AuthCallbackPage />} />
+    <Route path="/auth/reset" element={<PasswordUpdatePage />} />
+    <Route path="/about" element={<InfoPage />} />
+    <Route path="/contact" element={<InfoPage />} />
+    <Route path="/developers" element={<InfoPage />} />
+    <Route path="/privacy" element={<InfoPage />} />
+    <Route path="/terms" element={<InfoPage />} />
+    <Route element={<RequireAuth />}><Route element={<StorefrontLayout />}>
+      <Route path="/" element={<HomePage />} />
+      <Route path="/games" element={<CatalogPage mode="game" />} />
+      <Route path="/software" element={<CatalogPage mode="software" />} />
+      <Route path="/discover" element={<CatalogPage mode="all" />} />
+      <Route path="/search" element={<CatalogPage mode="all" />} />
+      <Route path="/wishlist" element={<WishlistPage />} />
+      <Route path="/product/:slug" element={<ProductPage />} />
+      <Route path="/publish" element={<PublisherSubmissionPage />} />
+      <Route path="/publisher" element={<PublisherDashboardPage />} />
+      <Route path="/admin" element={<AdminModerationPage />} />
+      <Route path="/account" element={<AccountPage />} />
+      <Route path="*" element={<NotFoundPage />} />
+    </Route></Route>
+  </Routes></Suspense>;
+}
+
+export default function App() {
+  return <BrowserRouter basename={import.meta.env.BASE_URL}><AuthProvider><AppRoutes /></AuthProvider></BrowserRouter>;
+}
