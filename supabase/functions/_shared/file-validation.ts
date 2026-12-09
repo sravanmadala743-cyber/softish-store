@@ -1,5 +1,6 @@
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_BANNER_BYTES = 8 * 1024 * 1024;
+const MAX_ICON_BYTES = 2 * 1024 * 1024;
 const signatures: Record<string, { contentType: string; matches: (bytes: Uint8Array) => boolean }> = {
   exe: { contentType: "application/x-msdownload", matches: isPortableExecutable },
   msi: { contentType: "application/x-msi", matches: (bytes) => starts(bytes, [0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]) },
@@ -59,19 +60,24 @@ export async function validateUploadedFile(fileName: string, bytes: Uint8Array) 
   return { sha256: await sha256(bytes), byteSize: bytes.byteLength, contentType: rule.contentType };
 }
 
-export async function validateUploadedBanner(fileName: string, bytes: Uint8Array) {
+export async function validateUploadedImage(fileName: string, bytes: Uint8Array, kind: "banner" | "icon" | "screenshot") {
   const extension = fileName.split(".").at(-1)?.toLowerCase() ?? "";
   const matches = extension === "png" ? isPng(bytes)
     : extension === "jpg" || extension === "jpeg" ? isJpeg(bytes)
     : extension === "webp" ? isWebp(bytes)
     : false;
-  if (!matches) throw new Error("Banner artwork must be a valid PNG, JPEG or WebP image.");
-  if (bytes.byteLength > MAX_BANNER_BYTES) throw new Error("Banner artwork must be 8 MiB or smaller.");
+  if (!matches) throw new Error("Artwork must be a valid PNG, JPEG or WebP image.");
+  const maxBytes = kind === "icon" ? MAX_ICON_BYTES : MAX_BANNER_BYTES;
+  if (bytes.byteLength > maxBytes) throw new Error(`A ${kind} image must be ${kind === "icon" ? "2" : "8"} MiB or smaller.`);
   return {
     sha256: await sha256(bytes),
     byteSize: bytes.byteLength,
     contentType: extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg",
   };
+}
+
+export function validateUploadedBanner(fileName: string, bytes: Uint8Array) {
+  return validateUploadedImage(fileName, bytes, "banner");
 }
 
 export function safeOriginalFilename(name: string) {

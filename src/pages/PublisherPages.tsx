@@ -9,9 +9,11 @@ import { gameGenres, softwareCategories, type ProductType } from "../data/produc
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const MAX_BANNER_SIZE = 8 * 1024 * 1024;
+const MAX_ICON_SIZE = 2 * 1024 * 1024;
+const MAX_SCREENSHOTS = 8;
 const MAX_SUBMISSION_SIZE = 200 * 1024 * 1024;
 const ACCEPTED_EXTENSIONS = ["exe", "msi", "zip", "7z", "rar", "msix"];
-const BANNER_EXTENSIONS = ["png", "jpg", "jpeg", "webp"];
+const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp"];
 const OPERATING_SYSTEMS = ["Windows", "macOS", "Linux"];
 const LICENSE_OPTIONS = [
   ["open-source", "Open-source"], ["freeware", "Freeware"], ["free-commercial", "Free commercial"],
@@ -27,12 +29,14 @@ type Submission = {
   license_type: string; official_website: string | null; status: SubmissionStatus;
   rejection_reason: string | null; created_at: string; updated_at: string;
 };
+type ArtworkKind = "banner" | "icon" | "screenshot";
+type FileKind = "distribution" | ArtworkKind;
 type SubmittedFile = {
   id: string; submission_id: string; original_filename: string; storage_path: string;
   byte_size: number; content_type: string; sha256: string; safety_status: string;
-  malware_scan_status: string; created_at: string; file_kind: "distribution" | "banner"; previewUrl?: string;
+  malware_scan_status: string; created_at: string; file_kind: FileKind; previewUrl?: string;
 };
-type QueueItem = { id: string; file: File; kind: "distribution" | "banner"; state: "queued" | "uploading" | "complete" | "error"; progress: number; error?: string; path?: string };
+type QueueItem = { id: string; file: File; kind: FileKind; state: "queued" | "uploading" | "complete" | "error"; progress: number; error?: string; path?: string };
 type SubmissionRecords = { submissions: Submission[]; files: SubmittedFile[]; error: string };
 type ModerationLog = { id: string; action: string; reason: string | null; created_at: string; submission_id: string | null };
 type ModerationRecords = { authorized: boolean; submissions: Submission[]; files: SubmittedFile[]; logs: ModerationLog[]; error: string };
@@ -48,6 +52,13 @@ function displayDate(date: string) {
 
 function statusLabel(status: SubmissionStatus) {
   return status.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function fileKindLabel(kind: FileKind) {
+  if (kind === "distribution") return "Distribution file";
+  if (kind === "banner") return "Store banner";
+  if (kind === "icon") return "Product icon";
+  return "Screenshot";
 }
 
 function errorMessage(error: unknown) {
@@ -87,8 +98,8 @@ async function requestModerationRecords(userId: string): Promise<ModerationRecor
       .in("submission_id", submissions.map((submission) => submission.id));
     if (fileError) error = fileError.message;
     files = (fileRows ?? []) as SubmittedFile[];
-    const bannerFiles = files.filter((file) => file.file_kind === "banner");
-    const previews = await Promise.all(bannerFiles.map(async (file) => {
+    const artworkFiles = files.filter((file) => file.file_kind !== "distribution");
+    const previews = await Promise.all(artworkFiles.map(async (file) => {
       const { data } = await client.storage.from("submission-quarantine").createSignedUrl(file.storage_path, 60);
       return [file.id, data?.signedUrl ?? ""] as const;
     }));
@@ -208,16 +219,17 @@ export function PublisherSubmissionPage() {
     setCategory(nextType === "game" ? gameGenres[0] : softwareCategories[0]);
   }
 
-  function addFiles(event: ChangeEvent<HTMLInputElement>, kind: QueueItem["kind"]) {
+  function addFiles(event: ChangeEvent<HTMLInputElement>, kind: FileKind) {
     setError("");
     const nextFiles = Array.from(event.currentTarget.files ?? []);
-    if (kind === "banner" && (queue.some((item) => item.kind === "banner") || existingFiles.some((item) => item.file_kind === "banner"))) {
-      setError("Remove the current banner before choosing a replacement.");
+    const existingKindCount = queue.filter((item) => item.kind === kind).length + existingFiles.filter((item) => item.file_kind === kind).length;
+    if ((kind === "banner" || kind === "icon") && existingKindCount > 0) {
+      setError(`Remove the current ${fileKindLabel(kind).toLowerCase()} before choosing a replacement.`);
       event.currentTarget.value = "";
       return;
     }
-    if (kind === "banner" && nextFiles.length > 1) {
-      setError("Choose one banner image for this listing.");
+    if ((kind === "banner" || kind === "icon") && nextFiles.length > 1) {
+      setError(`Choose one ${fileKindLabel(kind).toLowerCase()} image.`);
       event.currentTarget.value = "";
       return;
     }
@@ -225,11 +237,17 @@ export function PublisherSubmissionPage() {
     const accepted: QueueItem[] = [];
     for (const file of nextFiles) {
       const extension = file.name.split(".").at(-1)?.toLowerCase() ?? "";
-      const supportedExtensions = kind === "banner" ? BANNER_EXTENSIONS : ACCEPTED_EXTENSIONS;
-      const maxSize = kind === "banner" ? MAX_BANNER_SIZE : MAX_FILE_SIZE;
-      if (!supportedExtensions.includes(extension)) { setError(`${file.name}: unsupported ${kind === "banner" ? "image" : "distribution file"} extension.`); continue; }
-      if (file.size <= 0 || file.size > maxSize) { setError(`${file.name}: files must be between 1 byte and ${kind === "banner" ? "8 MiB" : "50 MiB"}.`); continue; }
+      const supportedExtensions = kind === "distribution" ? ACCEPTED_EXTENSIONS : IMAGE_EXTENSIONS;
+      const maxSize = kind === "distribution" ? MAX_FILE_SIZE : kind === "icon" ? MAX_ICON_SIZE : MAX_BANNER_SIZE;
+      if (!supportedExtensions.includes(extension)) { setError(`${file.name}: unsupported ${kind === "distribution" ? "distribution file" : "image"} extension.`); continue; }
+      if (file.size <= 0 || file.size > maxSize) {
+        const limit = kind === "distribution" ? "50 MiB" : kind === "icon" ? "2 MiB" : "8 MiB";
+        setError(`${file.name}: files must be between 1 byte and ${limit}.`); continue;
+      }
       if (existingNames.has(file.name.toLowerCase())) { setError(`${file.name}: each filename must be unique in this submission.`); continue; }
+      if (kind === "screenshot" && existingFiles.filter((item) => item.file_kind === "screenshot").length + queue.filter((item) => item.kind === "screenshot").length + accepted.length >= MAX_SCREENSHOTS) {
+        setError(`A listing can include up to ${MAX_SCREENSHOTS} screenshots.`); continue;
+      }
       existingNames.add(file.name.toLowerCase());
       accepted.push({ id: crypto.randomUUID(), file, kind, state: "queued", progress: 0 });
     }
@@ -242,7 +260,7 @@ export function PublisherSubmissionPage() {
     event.currentTarget.value = "";
   }
 
-  async function startTusUpload(file: File, path: string, itemId: string, activeSubmissionId: string, kind: QueueItem["kind"]) {
+  async function startTusUpload(file: File, path: string, itemId: string, activeSubmissionId: string, kind: FileKind) {
     if (!session || !supabase) throw new Error("Your session expired. Sign in again before uploading.");
     const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
     await new Promise<void>((resolve, reject) => {
@@ -274,7 +292,7 @@ export function PublisherSubmissionPage() {
     try {
       if (!supabase || !user) throw new Error("Supabase authentication is required to submit software.");
       if (!rightsConfirmed) throw new Error("Confirm that you have rights to distribute these files before submitting.");
-      if (![...existingFiles.map((item) => item.file_kind), ...queue.map((item) => item.kind)].includes("distribution")) throw new Error("Select at least one distribution file to submit. A banner image is optional.");
+      if (![...existingFiles.map((item) => item.file_kind), ...queue.map((item) => item.kind)].includes("distribution")) throw new Error("Select at least one distribution file to submit. Product images are optional.");
       if (!systems.length) throw new Error("Choose at least one supported operating system.");
       let idForUpload = submissionId;
       if (!idForUpload) {
@@ -353,29 +371,47 @@ export function PublisherSubmissionPage() {
           <section className="form-section">
             <span className="form-section__index">03 / Files and artwork</span>
             <h2>Prepare your listing</h2>
-            <p className="form-section__help">Distribution files are required. Upload one banner image if you’d like artwork shown with your approved listing.</p>
+            <p className="form-section__help">A distribution file is required. Add a banner, product icon, and up to eight screenshots to make your approved listing easier to recognize.</p>
             <label className="file-picker">
               <input type="file" multiple accept=".exe,.msi,.zip,.7z,.rar,.msix" disabled={busy || loadingDraft} onChange={(event) => addFiles(event, "distribution")} />
               <UploadCloud size={23} /><strong>{submissionId ? "Add files to this draft" : "Choose one or more files"}</strong>
               <span>.exe, .msi, .zip, .7z, .rar or .msix · up to 50 MiB each</span>
             </label>
-            <div className="banner-upload-option">
-              <div className="banner-upload-option__copy"><ImageIcon size={19} /><div><strong>Store banner <small>Optional</small></strong><span>PNG, JPEG or WebP · up to 8 MiB · published only after approval</span></div></div>
-              <label className="button button--outline button--small banner-upload-option__button">
-                <input type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" disabled={busy || loadingDraft} onChange={(event) => addFiles(event, "banner")} />
-                {existingFiles.some((file) => file.file_kind === "banner") || queue.some((item) => item.kind === "banner") ? "Banner selected" : "Choose banner"}
-              </label>
+            <div className="publisher-media-options">
+              <div className="banner-upload-option">
+                <div className="banner-upload-option__copy"><ImageIcon size={19} /><div><strong>Store banner <small>Optional</small></strong><span>PNG, JPEG or WebP · up to 8 MiB · wide artwork for cards and the store hero</span></div></div>
+                <label className="button button--outline button--small banner-upload-option__button">
+                  <input type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" disabled={busy || loadingDraft} onChange={(event) => addFiles(event, "banner")} />
+                  {existingFiles.some((file) => file.file_kind === "banner") || queue.some((item) => item.kind === "banner") ? "Banner selected" : "Choose banner"}
+                </label>
+              </div>
+              <div className="banner-upload-option">
+                <div className="banner-upload-option__copy"><ImageIcon size={19} /><div><strong>Product icon <small>Optional</small></strong><span>PNG, JPEG or WebP · up to 2 MiB · square icon shown by the product name</span></div></div>
+                <label className="button button--outline button--small banner-upload-option__button">
+                  <input type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" disabled={busy || loadingDraft} onChange={(event) => addFiles(event, "icon")} />
+                  {existingFiles.some((file) => file.file_kind === "icon") || queue.some((item) => item.kind === "icon") ? "Icon selected" : "Choose icon"}
+                </label>
+              </div>
+              <div className="banner-upload-option">
+                <div className="banner-upload-option__copy"><ImageIcon size={19} /><div><strong>Screenshots <small>Optional · up to 8</small></strong><span>PNG, JPEG or WebP · up to 8 MiB each · displayed in a gallery on the product page</span></div></div>
+                <label className="button button--outline button--small banner-upload-option__button">
+                  <input type="file" multiple accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" disabled={busy || loadingDraft} onChange={(event) => addFiles(event, "screenshot")} />
+                  {existingFiles.filter((file) => file.file_kind === "screenshot").length + queue.filter((item) => item.kind === "screenshot").length > 0
+                    ? `${existingFiles.filter((file) => file.file_kind === "screenshot").length + queue.filter((item) => item.kind === "screenshot").length} selected`
+                    : "Choose screenshots"}
+                </label>
+              </div>
             </div>
             {(existingFiles.length > 0 || queue.length > 0) && <div className="upload-list" aria-live="polite">
               {existingFiles.map((file) => <div className="upload-file" key={file.id}>
-                <span className="upload-file__icon">{file.file_kind === "banner" ? <ImageIcon size={17} /> : <FileCheck2 size={17} />}</span>
-                <div className="upload-file__main"><strong>{file.original_filename}</strong><small>{file.file_kind === "banner" ? "Store banner" : "Distribution file"} · {readableSize(file.byte_size)} · validated and quarantined{file.file_kind === "distribution" ? " · unverified by malware scanner" : ""}</small></div>
+                <span className="upload-file__icon">{file.file_kind === "distribution" ? <FileCheck2 size={17} /> : <ImageIcon size={17} />}</span>
+                <div className="upload-file__main"><strong>{file.original_filename}</strong><small>{fileKindLabel(file.file_kind)} · {readableSize(file.byte_size)} · validated and quarantined{file.file_kind === "distribution" ? " · unverified by malware scanner" : " · private until approval"}</small></div>
                 <button type="button" className="remove-file" aria-label={"Remove " + file.original_filename} disabled={busy} onClick={() => void removeExistingFile(file)}><Trash2 size={16} /></button>
                 <span className="upload-file__size">{readableSize(file.byte_size)}</span>
               </div>)}
               {queue.map((item) => <div className="upload-file" key={item.id}>
-                <span className="upload-file__icon">{item.kind === "banner" ? <ImageIcon size={17} /> : item.state === "complete" ? <FileCheck2 size={17} /> : item.state === "error" ? <FileWarning size={17} /> : <FileArchive size={17} />}</span>
-                <div className="upload-file__main"><strong>{item.file.name}</strong><small>{item.kind === "banner" ? "Store banner" : "Distribution file"} · {readableSize(item.file.size)}{item.state === "complete" ? " · validated and quarantined" : item.state === "error" ? " · " + item.error : item.state === "uploading" ? " · " + item.progress + "% uploaded" : " · ready"}</small>{item.state === "uploading" && <span className="upload-progress"><i style={{ width: String(item.progress) + "%" }} /></span>}</div>
+                <span className="upload-file__icon">{item.kind !== "distribution" ? <ImageIcon size={17} /> : item.state === "complete" ? <FileCheck2 size={17} /> : item.state === "error" ? <FileWarning size={17} /> : <FileArchive size={17} />}</span>
+                <div className="upload-file__main"><strong>{item.file.name}</strong><small>{fileKindLabel(item.kind)} · {readableSize(item.file.size)}{item.state === "complete" ? " · validated and quarantined" : item.state === "error" ? " · " + item.error : item.state === "uploading" ? " · " + item.progress + "% uploaded" : " · ready"}</small>{item.state === "uploading" && <span className="upload-progress"><i style={{ width: String(item.progress) + "%" }} /></span>}</div>
                 <button type="button" className="remove-file" aria-label={"Remove " + item.file.name} disabled={busy} onClick={() => void removeQueued(item.id)}><Trash2 size={16} /></button>
                 <span className="upload-file__size">{readableSize(item.file.size)}</span>
               </div>)}
@@ -427,7 +463,8 @@ export function PublisherDashboardPage() {
     {loading ? <div className="loading-state"><LoaderCircle className="spin" /> Loading your submissions…</div> : submissions.length === 0 ? <div className="publisher-empty"><span className="eyebrow">A clear page</span><h2>Your first submission starts here.</h2><p>Submit a legitimate game or software product for review. Its listing will stay private until an administrator approves it.</p><Link className="button button--primary" to="/publish">Publish your software <ArrowRight size={16} /></Link></div> : <div className="submission-list">{submissions.map((submission) => {
       const attachedFiles = files.filter((file) => file.submission_id === submission.id);
       const distributionFiles = attachedFiles.filter((file) => file.file_kind === "distribution");
-      return <article className="submission-card" key={submission.id}><div className="submission-card__top"><div><span className="eyebrow">{submission.product_type === "game" ? "Game" : "Software"} · Submitted {displayDate(submission.created_at)}</span><h2>{submission.product_name}</h2><p>{submission.publisher_name} · {submission.category}</p></div><span className={`status-pill status-pill--${submission.status}`}>{statusLabel(submission.status)}</span></div><div className="submission-card__meta"><span>{distributionFiles.length} distribution {distributionFiles.length === 1 ? "file" : "files"}{attachedFiles.some((file) => file.file_kind === "banner") ? " · banner attached" : ""}</span><span>Updated {displayDate(submission.updated_at)}</span><span>{submission.official_website ? <a href={submission.official_website} target="_blank" rel="noreferrer">Official website <ArrowUpRight size={12} /></a> : "No public website supplied"}</span></div>{attachedFiles.length > 0 && <div className="submission-file-list">{attachedFiles.map((file) => <span key={file.id}>{file.file_kind === "banner" ? <ImageIcon size={14} /> : <FileArchive size={14} />}{file.file_kind === "banner" ? "Banner · " : ""}{file.original_filename}<small>{readableSize(file.byte_size)} · {file.file_kind === "banner" ? "private pending review" : file.malware_scan_status === "not_configured" ? "unverified" : file.malware_scan_status}</small></span>)}</div>}{submission.rejection_reason && <div className="rejection-note"><strong>Review note</strong><p>{submission.rejection_reason}</p></div>}{["draft", "uploading", "rejected"].includes(submission.status) && <><Link className="text-link submission-continue" to={"/publish?draft=" + submission.id}>Continue this submission <ArrowRight size={14} /></Link><SubmissionEditor submission={submission} onSaved={() => void refresh()} /></>}{submission.status === "pending_review" && <button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void withdraw(submission.id)}>{busyId === submission.id ? "Withdrawing…" : "Withdraw pending submission"}</button>}</article>;
+      const attachedArtwork = attachedFiles.filter((file) => file.file_kind !== "distribution");
+      return <article className="submission-card" key={submission.id}><div className="submission-card__top"><div><span className="eyebrow">{submission.product_type === "game" ? "Game" : "Software"} · Submitted {displayDate(submission.created_at)}</span><h2>{submission.product_name}</h2><p>{submission.publisher_name} · {submission.category}</p></div><span className={`status-pill status-pill--${submission.status}`}>{statusLabel(submission.status)}</span></div><div className="submission-card__meta"><span>{distributionFiles.length} distribution {distributionFiles.length === 1 ? "file" : "files"}{attachedArtwork.length ? ` · ${attachedArtwork.length} image${attachedArtwork.length === 1 ? "" : "s"} attached` : ""}</span><span>Updated {displayDate(submission.updated_at)}</span><span>{submission.official_website ? <a href={submission.official_website} target="_blank" rel="noreferrer">Official website <ArrowUpRight size={12} /></a> : "No public website supplied"}</span></div>{attachedFiles.length > 0 && <div className="submission-file-list">{attachedFiles.map((file) => <span key={file.id}>{file.file_kind === "distribution" ? <FileArchive size={14} /> : <ImageIcon size={14} />}{file.file_kind === "distribution" ? "" : `${fileKindLabel(file.file_kind)} · `}{file.original_filename}<small>{readableSize(file.byte_size)} · {file.file_kind !== "distribution" ? "private pending review" : file.malware_scan_status === "not_configured" ? "unverified" : file.malware_scan_status}</small></span>)}</div>}{submission.rejection_reason && <div className="rejection-note"><strong>Review note</strong><p>{submission.rejection_reason}</p></div>}{["draft", "uploading", "rejected"].includes(submission.status) && <><Link className="text-link submission-continue" to={"/publish?draft=" + submission.id}>Continue this submission <ArrowRight size={14} /></Link><SubmissionEditor submission={submission} onSaved={() => void refresh()} /></>}{submission.status === "pending_review" && <button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void withdraw(submission.id)}>{busyId === submission.id ? "Withdrawing…" : "Withdraw pending submission"}</button>}</article>;
     })}</div>}
   </main>;
 }
@@ -483,7 +520,7 @@ export function AdminModerationPage() {
   return <main className="admin-page page-frame"><div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Softish operations</span><h1>Moderation queue</h1><p>Private submissions and their quarantined files.</p></div><span className="admin-seal"><LockKeyhole size={16} /> Database role protected</span></div>{error && <p className="form-alert form-alert--error">{error}</p>}{loading ? <div className="loading-state"><LoaderCircle className="spin" /> Loading moderation records…</div> : <><div className="submission-list">{submissions.map((submission) => {
       const attachedFiles = files.filter((file) => file.submission_id === submission.id);
       const distributionFiles = attachedFiles.filter((file) => file.file_kind === "distribution");
-      return <article className="submission-card admin-submission" key={submission.id}><div className="submission-card__top"><div><span className="eyebrow">{submission.product_type} · {submission.category} · {displayDate(submission.created_at)}</span><h2>{submission.product_name}</h2><p>{submission.publisher_name} · <a href={`mailto:${submission.contact_email}`}>{submission.contact_email}</a></p></div><span className={`status-pill status-pill--${submission.status}`}>{statusLabel(submission.status)}</span></div><p className="admin-description">{submission.short_description}</p><details className="admin-inspection"><summary>Inspect submission <ChevronDown size={15} /></summary><div className="admin-inspection__grid"><div><strong>Description</strong><p>{submission.description}</p></div><div><strong>Distribution details</strong><p>Version {submission.version} · {submission.operating_systems.join(", ")}</p><p>{submission.license} · {submission.license_type}</p>{submission.official_website && <a href={submission.official_website} target="_blank" rel="noreferrer">Official website <ArrowUpRight size={13} /></a>}</div><div><strong>Rights declaration</strong><p>{submission.status === "pending_review" || submission.status === "under_review" || submission.status === "approved" ? "Confirmed at submission" : "Not submitted"}</p></div></div><div className="admin-files"><strong>Uploaded file metadata</strong>{attachedFiles.length ? attachedFiles.map((file) => <div key={file.id} className="admin-file"><span>{file.file_kind === "banner" ? <ImageIcon size={15} /> : <FileArchive size={15} />}{file.file_kind === "banner" ? "Store banner · " : "Distribution file · "}{file.original_filename}</span><small>{readableSize(file.byte_size)} · {file.content_type}</small><small>SHA-256&nbsp; <code>{file.sha256}</code></small><span className="status-pill status-pill--uploading">Quarantined · scanner {file.malware_scan_status.replaceAll("_", " ")}</span>{file.file_kind === "banner" && file.previewUrl && <img className="admin-banner-preview" src={file.previewUrl} alt={`${submission.product_name} banner preview`} />}</div>) : <p>No files have passed server-side validation.</p>}</div></details>{submission.status === "pending_review" && <div className="moderation-actions"><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "under_review")}>Start review</button><button className="button button--primary button--small" disabled={busyId === submission.id || distributionFiles.length === 0} onClick={() => void moderate(submission.id, "approve")}>Approve listing</button></div>}{submission.status === "under_review" && <div className="moderation-actions moderation-actions--reject"><input aria-label={`Rejection reason for ${submission.product_name}`} placeholder="Reason required to reject" value={reasons[submission.id] ?? ""} onChange={(event) => setReasons((current) => ({ ...current, [submission.id]: event.target.value }))} /><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "reject")}>Reject</button><button className="button button--primary button--small" disabled={busyId === submission.id || distributionFiles.length === 0} onClick={() => void moderate(submission.id, "approve")}>Approve listing</button></div>}{submission.status === "approved" && <div className="moderation-actions"><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "suspend")}>Suspend listing</button><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "remove")}>Remove listing</button></div>}</article>;
+      return <article className="submission-card admin-submission" key={submission.id}><div className="submission-card__top"><div><span className="eyebrow">{submission.product_type} · {submission.category} · {displayDate(submission.created_at)}</span><h2>{submission.product_name}</h2><p>{submission.publisher_name} · <a href={`mailto:${submission.contact_email}`}>{submission.contact_email}</a></p></div><span className={`status-pill status-pill--${submission.status}`}>{statusLabel(submission.status)}</span></div><p className="admin-description">{submission.short_description}</p><details className="admin-inspection"><summary>Inspect submission <ChevronDown size={15} /></summary><div className="admin-inspection__grid"><div><strong>Description</strong><p>{submission.description}</p></div><div><strong>Distribution details</strong><p>Version {submission.version} · {submission.operating_systems.join(", ")}</p><p>{submission.license} · {submission.license_type}</p>{submission.official_website && <a href={submission.official_website} target="_blank" rel="noreferrer">Official website <ArrowUpRight size={13} /></a>}</div><div><strong>Rights declaration</strong><p>{submission.status === "pending_review" || submission.status === "under_review" || submission.status === "approved" ? "Confirmed at submission" : "Not submitted"}</p></div></div><div className="admin-files"><strong>Uploaded file metadata</strong>{attachedFiles.length ? attachedFiles.map((file) => <div key={file.id} className="admin-file"><span>{file.file_kind === "distribution" ? <FileArchive size={15} /> : <ImageIcon size={15} />}{fileKindLabel(file.file_kind)} · {file.original_filename}</span><small>{readableSize(file.byte_size)} · {file.content_type}</small><small>SHA-256&nbsp; <code>{file.sha256}</code></small><span className="status-pill status-pill--uploading">{file.file_kind === "distribution" ? "Quarantined · scanner " + file.malware_scan_status.replaceAll("_", " ") : "Private image · will publish only after approval"}</span>{file.file_kind !== "distribution" && file.previewUrl && <img className={`admin-media-preview${file.file_kind === "icon" ? " admin-media-preview--icon" : ""}`} src={file.previewUrl} alt={`${submission.product_name} ${fileKindLabel(file.file_kind).toLowerCase()} preview`} />}</div>) : <p>No files have passed server-side validation.</p>}</div></details>{submission.status === "pending_review" && <div className="moderation-actions"><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "under_review")}>Start review</button><button className="button button--primary button--small" disabled={busyId === submission.id || distributionFiles.length === 0} onClick={() => void moderate(submission.id, "approve")}>Approve listing</button></div>}{submission.status === "under_review" && <div className="moderation-actions moderation-actions--reject"><input aria-label={`Rejection reason for ${submission.product_name}`} placeholder="Reason required to reject" value={reasons[submission.id] ?? ""} onChange={(event) => setReasons((current) => ({ ...current, [submission.id]: event.target.value }))} /><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "reject")}>Reject</button><button className="button button--primary button--small" disabled={busyId === submission.id || distributionFiles.length === 0} onClick={() => void moderate(submission.id, "approve")}>Approve listing</button></div>}{submission.status === "approved" && <div className="moderation-actions"><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "suspend")}>Suspend listing</button><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "remove")}>Remove listing</button></div>}</article>;
     })}</div>{!submissions.length && <div className="publisher-empty"><h2>No submissions are in the queue.</h2><p>Approved listings and recent moderation actions will appear here.</p></div>}<section className="audit-log"><span className="eyebrow">Review history</span><h2>Recent moderation actions</h2>{logs.length ? logs.map((log) => <div className="audit-row" key={log.id}><span>{log.action.replaceAll("_", " ")}</span><span>{log.submission_id ? `Submission ${log.submission_id.slice(0, 8)}` : "Listing action"}</span><span>{log.reason || "—"}</span><time>{displayDate(log.created_at)}</time></div>) : <p>No moderation actions have been recorded yet.</p>}</section></>}</main>;
 }
 

@@ -38,6 +38,7 @@ export function ProductCard({ product }: { product: Product }) {
       <div className="product-card__body">
         <div className="product-card__eyebrow"><span>{category}</span><span>{priceText(product)}</span></div>
         <Link className="product-card__title" to={`/product/${product.slug}`}>
+          {product.iconUrl && <img className="product-card__icon" src={product.iconUrl} alt="" loading="lazy" />}
           <span>{product.name}</span><ArrowUpRight size={17} aria-hidden="true" />
         </Link>
         <p className="product-card__publisher">By {product.developer}</p>

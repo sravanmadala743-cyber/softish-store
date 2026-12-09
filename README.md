@@ -40,7 +40,7 @@ npm run preview
 
 Publishers can submit product information and `.exe`, `.msi`, `.zip`, `.7z`, `.rar` or `.msix` files. Each object is capped at 50 MiB and a submission is capped at 200 MiB. Supabase Edge Functions validate file signatures, compute SHA-256 and persist metadata. Upload progress and server validation status are shown in the form.
 
-New files remain in a private quarantine bucket. Publishers may also add one optional PNG, JPEG or WebP store banner (up to 8 MiB); it remains private during review and is promoted to a public artwork bucket only after moderator approval. This project has no malware scanner or customer download service, so uploaded executables remain unavailable for download and are marked unverified. No price, rating, download count or publisher relationship is invented.
+New files remain in a private quarantine bucket. Publishers may add one optional PNG, JPEG or WebP banner (up to 8 MiB), one product icon (up to 2 MiB), and up to eight screenshots (up to 8 MiB each). Images remain private during review and are promoted to the public artwork bucket only after moderator approval. This project has no malware scanner or customer download service, so uploaded executables remain unavailable for download and are marked unverified. No price, rating, download count or publisher relationship is invented.
 
 ## Live services and remaining setup
 

@@ -1,5 +1,5 @@
 import { clientsFor, isResponse, json } from "../_shared/http.ts";
-import { safeOriginalFilename, validateUploadedBanner, validateUploadedFile } from "../_shared/file-validation.ts";
+import { safeOriginalFilename, validateUploadedImage, validateUploadedFile } from "../_shared/file-validation.ts";
 
 Deno.serve(async (request) => {
   const context = await clientsFor(request);
@@ -9,24 +9,30 @@ Deno.serve(async (request) => {
     const submissionId = String(body.submissionId ?? "");
     const path = String(body.storagePath ?? "");
     const originalFilename = String(body.originalFilename ?? "");
-    const fileKind = body.fileKind === undefined ? "distribution" : String(body.fileKind);
+    const requestedKind = body.fileKind === undefined ? "distribution" : String(body.fileKind);
+    let fileKind: "distribution" | "banner" | "icon" | "screenshot";
+    if (requestedKind === "distribution" || requestedKind === "banner" || requestedKind === "icon" || requestedKind === "screenshot") fileKind = requestedKind;
+    else return json({ error: "Choose a valid file type." }, 400);
     if (!/^[0-9a-f-]{36}$/i.test(submissionId) || !safeOriginalFilename(originalFilename)) return json({ error: "Invalid submission or filename." }, 400);
-    if (fileKind !== "distribution" && fileKind !== "banner") return json({ error: "Choose a valid file type." }, 400);
     if (!path.startsWith(`${context.user.id}/${submissionId}/`) || path.length > 500) return json({ error: "The storage path does not belong to this account and submission." }, 403);
 
     const { data: submission, error: submissionError } = await context.admin.from("product_submissions")
       .select("id,owner_id,status").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
     if (submissionError || !submission || !["draft", "uploading", "rejected"].includes(submission.status)) return json({ error: "This submission cannot accept files." }, 403);
-    const { data: existingFiles, error: totalError } = await context.admin.from("submission_files").select("byte_size").eq("submission_id", submissionId);
+    const { data: existingFiles, error: totalError } = await context.admin.from("submission_files")
+      .select("byte_size,file_kind").eq("submission_id", submissionId);
     if (totalError) return json({ error: totalError.message }, 400);
+    const matchingFiles = (existingFiles ?? []).filter((file) => file.file_kind === fileKind).length;
+    if ((fileKind === "banner" || fileKind === "icon") && matchingFiles > 0) return json({ error: `Only one ${fileKind} can be attached to a listing.` }, 409);
+    if (fileKind === "screenshot" && matchingFiles >= 8) return json({ error: "A listing can include up to eight screenshots." }, 409);
     const { data: blob, error: downloadError } = await context.admin.storage.from("submission-quarantine").download(path);
     if (downloadError || !blob) return json({ error: "The uploaded object could not be read from quarantine storage." }, 400);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const storedSize = (existingFiles ?? []).reduce((sum, file) => sum + Number(file.byte_size), 0);
     if (storedSize + bytes.byteLength > 200 * 1024 * 1024) return json({ error: "A submission can include up to 200 MiB across all files." }, 413);
-    const verified = fileKind === "banner"
-      ? await validateUploadedBanner(originalFilename, bytes)
-      : await validateUploadedFile(originalFilename, bytes);
+    const verified = fileKind === "distribution"
+      ? await validateUploadedFile(originalFilename, bytes)
+      : await validateUploadedImage(originalFilename, bytes, fileKind);
     const { data: file, error: insertError } = await context.admin.from("submission_files").insert({
       submission_id: submissionId,
       owner_id: context.user.id,

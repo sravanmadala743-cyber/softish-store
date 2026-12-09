@@ -37,7 +37,9 @@ export function ProductPage() {
       <Link to={product.type === "game" ? "/games" : "/software"} className="back-link"><ArrowLeft size={16} />Back to {product.type === "game" ? "Games" : "Software"}</Link>
       <header className="product-page-heading">
         <span className="eyebrow">{product.type === "game" ? "PC game" : "PC software"} <i /> {category}</span>
-        <h1>{product.name}</h1>
+        <div className="product-page-heading__title">{product.iconUrl && <img src={product.iconUrl} alt={`${product.name} icon`} />}
+          <h1>{product.name}</h1>
+        </div>
         <p>By {product.developer}</p>
       </header>
 
