@@ -1,4 +1,5 @@
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
+const MAX_BANNER_BYTES = 8 * 1024 * 1024;
 const signatures: Record<string, { contentType: string; matches: (bytes: Uint8Array) => boolean }> = {
   exe: { contentType: "application/x-msdownload", matches: isPortableExecutable },
   msi: { contentType: "application/x-msi", matches: (bytes) => starts(bytes, [0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]) },
@@ -28,15 +29,49 @@ function isPortableExecutable(bytes: Uint8Array) {
   return offset + 4 <= bytes.length && starts(bytes.subarray(offset), [0x50, 0x45, 0, 0]);
 }
 
+function isPng(bytes: Uint8Array) {
+  return bytes.length >= 24
+    && starts(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    && new TextDecoder().decode(bytes.subarray(12, 16)) === "IHDR";
+}
+
+function isJpeg(bytes: Uint8Array) {
+  return starts(bytes, [0xff, 0xd8, 0xff]);
+}
+
+function isWebp(bytes: Uint8Array) {
+  return bytes.length >= 12
+    && new TextDecoder().decode(bytes.subarray(0, 4)) === "RIFF"
+    && new TextDecoder().decode(bytes.subarray(8, 12)) === "WEBP";
+}
+
+async function sha256(bytes: Uint8Array) {
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export async function validateUploadedFile(fileName: string, bytes: Uint8Array) {
   const extension = fileName.split(".").at(-1)?.toLowerCase() ?? "";
   const rule = signatures[extension];
   if (!rule) throw new Error("Unsupported file extension. Upload .exe, .msi, .zip, .7z, .rar or .msix files only.");
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_BYTES) throw new Error("File is empty or exceeds the 50 MiB per-file limit.");
   if (!rule.matches(bytes)) throw new Error(`The file contents do not match the .${extension} extension.`);
-  const hash = await crypto.subtle.digest("SHA-256", bytes);
-  const sha256 = [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  return { sha256, byteSize: bytes.byteLength, contentType: rule.contentType };
+  return { sha256: await sha256(bytes), byteSize: bytes.byteLength, contentType: rule.contentType };
+}
+
+export async function validateUploadedBanner(fileName: string, bytes: Uint8Array) {
+  const extension = fileName.split(".").at(-1)?.toLowerCase() ?? "";
+  const matches = extension === "png" ? isPng(bytes)
+    : extension === "jpg" || extension === "jpeg" ? isJpeg(bytes)
+    : extension === "webp" ? isWebp(bytes)
+    : false;
+  if (!matches) throw new Error("Banner artwork must be a valid PNG, JPEG or WebP image.");
+  if (bytes.byteLength > MAX_BANNER_BYTES) throw new Error("Banner artwork must be 8 MiB or smaller.");
+  return {
+    sha256: await sha256(bytes),
+    byteSize: bytes.byteLength,
+    contentType: extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg",
+  };
 }
 
 export function safeOriginalFilename(name: string) {

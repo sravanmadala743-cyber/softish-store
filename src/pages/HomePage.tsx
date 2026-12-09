@@ -5,7 +5,6 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
-import storeMark from "../assets/softish-store-mark.png";
 import { ProductGrid } from "../components/ProductGrid";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useProducts } from "../state/productContext";
@@ -66,6 +65,28 @@ export function HomePage() {
   const { products, loading, error } = useProducts();
   const recent = products.slice(0, 4);
   const indie = products.filter((product) => product.type === "game" && product.genres.includes("Indie")).slice(0, 3);
+  const artworkGames = products.filter((product) => product.type === "game" && product.artworkUrl).slice(0, 3);
+  const fallbackGenres = ["Action", "Adventure", "Indie"]
+    .filter((genre) => !artworkGames.some((product) => product.category === genre))
+    .slice(0, 3 - artworkGames.length);
+  const gameBanners = [
+    ...artworkGames.map((product) => ({
+      key: product.id,
+      title: product.name,
+      eyebrow: `${product.category} · PC game`,
+      to: `/product/${product.slug}`,
+      artworkUrl: product.artworkUrl ?? null,
+      style: "listing",
+    })),
+    ...fallbackGenres.map((genre) => ({
+      key: genre,
+      title: genre,
+      eyebrow: "Browse games",
+      to: `/games?genre=${encodeURIComponent(genre)}`,
+      artworkUrl: null,
+      style: genre.toLowerCase(),
+    })),
+  ];
 
   return (
     <main className="store-home">
@@ -80,16 +101,22 @@ export function HomePage() {
           </div>
           <p className="hero-note">Every public listing is reviewed before it reaches the store.</p>
         </div>
-        <div className="hero-stage" aria-label="Softish Store, a destination for PC games and software" role="img">
-          <span className="hero-stage__topline"><span>SOFTISH STORE</span><span>01 / PC</span></span>
-          <div className="hero-stage__center">
-            <img src={storeMark} alt="" />
-            <div><span>Everything digital</span><strong>One destination.</strong></div>
+        <div className="game-banner-panel" aria-label="Discover games on Softish">
+          <div className="game-banner-panel__heading"><span>Game discovery</span><Link to="/games">All games <ArrowUpRight size={14} /></Link></div>
+          <div className="game-banner-grid">
+            {gameBanners.map((banner, index) => (
+              <Link
+                className={`game-banner-tile game-banner-tile--${index + 1} game-banner-tile--${banner.style}`}
+                to={banner.to}
+                key={banner.key}
+              >
+                {banner.artworkUrl && <img src={banner.artworkUrl} alt="" loading="lazy" />}
+                <span className="game-banner-tile__copy"><small>{banner.eyebrow}</small><strong>{banner.title}</strong></span>
+                <ArrowUpRight className="game-banner-tile__arrow" size={17} aria-hidden="true" />
+              </Link>
+            ))}
           </div>
-          <div className="hero-stage__links">
-            <Link to="/games"><Gamepad2 size={17} />Games<ArrowUpRight size={15} /></Link>
-            <Link to="/software"><Code2 size={17} />Software<ArrowUpRight size={15} /></Link>
-          </div>
+          <div className="game-banner-panel__foot"><Gamepad2 size={15} /><span>Games by independent publishers and studios</span><Link to="/publish">Publish a game <ArrowRight size={14} /></Link></div>
         </div>
       </section>
 

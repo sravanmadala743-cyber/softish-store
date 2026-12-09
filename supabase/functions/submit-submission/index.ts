@@ -10,7 +10,8 @@ Deno.serve(async (request) => {
       .select("id,owner_id,status").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
     if (readError || !submission) return json({ error: "Submission not found." }, 404);
     if (!["draft", "uploading", "rejected"].includes(submission.status)) return json({ error: "This submission is not available for review submission." }, 409);
-    const { count, error: filesError } = await context.admin.from("submission_files").select("id", { count: "exact", head: true }).eq("submission_id", submissionId);
+    const { count, error: filesError } = await context.admin.from("submission_files").select("id", { count: "exact", head: true })
+      .eq("submission_id", submissionId).eq("file_kind", "distribution");
     if (filesError || !count) return json({ error: "Upload and validate at least one distribution file first." }, 400);
     if (!metadata || typeof metadata !== "object") return json({ error: "Product metadata is required." }, 400);
     const requiredText = ["publisherName", "contactEmail", "name", "category", "shortDescription", "description", "version", "license"];

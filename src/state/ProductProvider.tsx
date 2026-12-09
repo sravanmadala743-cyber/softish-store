@@ -8,6 +8,7 @@ type ProductRow = {
   type: ProductType; genres: string[] | null; operating_systems: string[] | null;
   license: string | null; license_type: LicenseType | null; official_website: string | null;
   short_description: string; description: string; version: string | null;
+  banner_path: string | null;
   created_at: string; status: "active";
 };
 
@@ -19,6 +20,9 @@ function fromRow(row: ProductRow): Product {
     license: row.license ?? "Not provided", licenseType: row.license_type ?? "unknown",
     licenseUrl: null, price: { kind: "not-listed" }, distributionType: "listing-only",
     officialWebsite: row.official_website, officialDownloadUrl: null, artwork: "listing",
+    artworkUrl: row.banner_path && supabase
+      ? supabase.storage.from("published-product-banners").getPublicUrl(row.banner_path).data.publicUrl
+      : null,
     screenshots: [], dateAdded: row.created_at.slice(0, 10), featured: false, status: "live",
     version: row.version, systemRequirements: null,
   };
@@ -27,7 +31,7 @@ function fromRow(row: ProductRow): Product {
 async function requestProducts(): Promise<Product[]> {
   if (!supabase) throw new Error("Supabase is not configured.");
   const { data, error } = await supabase.from("products")
-    .select("id,slug,name,developer,category,type,genres,operating_systems,license,license_type,official_website,short_description,description,version,created_at,status")
+    .select("id,slug,name,developer,category,type,genres,operating_systems,license,license_type,official_website,short_description,description,version,banner_path,created_at,status")
     .eq("status", "active").order("created_at", { ascending: false });
   if (error) throw error;
   return ((data ?? []) as ProductRow[]).map(fromRow);

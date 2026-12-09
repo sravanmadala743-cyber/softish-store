@@ -6,9 +6,9 @@ Live configuration checked on 2026-12-08: email/password signup is enabled and e
 
 ## Database and private storage
 
-The marketplace migration is in `supabase/migrations/`. It creates `profiles`, `publisher_profiles`, `admin_roles`, `product_submissions`, `submission_files`, `products`, `wishlist`, and `moderation_logs`, enables RLS on each public table, creates the private `submission-quarantine` bucket, and defines private object policies.
+The marketplace migrations are in `supabase/migrations/`. They create `profiles`, `publisher_profiles`, `admin_roles`, `product_submissions`, `submission_files`, `products`, `wishlist`, and `moderation_logs`, enable RLS on each public table, create the private `submission-quarantine` bucket, and define private object policies. `submission_files.file_kind` distinguishes distribution files from optional banner artwork.
 
-The bucket is private with a 50 MiB per-object limit. Edge validation also limits submissions to 200 MiB total, checks filename extension and file signatures, and calculates SHA-256. It marks uploaded files as quarantined with scanner status `not_configured` because no malware-scanning service is connected. No customer download route is enabled.
+Distribution files stay in the private bucket with a 50 MiB per-object and 200 MiB per-submission limit. Optional listing banners accept PNG, JPEG, or WebP up to 8 MiB and count toward the submission total. The Edge Function verifies file signatures and calculates SHA-256; the browser MIME type is not trusted. Banners remain private while under review. On administrator approval, the moderation function revalidates the image and promotes it to `published-product-banners`, a public-read bucket with no browser write policy. Only approved artwork is placed there. Executables remain quarantined with scanner status `not_configured`; no customer download route is enabled.
 
 The `private` schema is deliberately not exposed through the Data API. Its `is_softish_admin()` helper is called from RLS policies. The moderation RPC runs as `SECURITY INVOKER` and is executable only by `service_role`; the Edge Function checks the authenticated administrator role before it invokes that RPC. Ordinary users cannot write admin roles, moderation logs, product rows, or submission statuses.
 
@@ -41,7 +41,7 @@ Keep `verify_jwt = true`. Supabase provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
 
 Email/password signup, login, verification callbacks, password reset and password update are implemented with Supabase Auth. Review the Auth email-confirmation setting, configure a production SMTP sender and verify that confirmation and reset email templates use the requested redirect URLs before release.
 
-The current Auth URL configuration was inspected on 2026-12-08: the **Site URL** is `http://localhost:3000` and the redirect allow list is empty. This makes Supabase fall back to localhost after OAuth instead of returning to Softish. Configure the production Auth URLs as follows:
+The production Auth URL configuration was verified on 2026-12-09. The **Site URL** is `https://sravanmadala743-cyber.github.io/softish-store/`, with the production callback and reset routes and their Vite development equivalents in the redirect allow list:
 
 - **Site URL:** `https://sravanmadala743-cyber.github.io/softish-store/`
 - Add these exact URLs to the redirect allow list:
