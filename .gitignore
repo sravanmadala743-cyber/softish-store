@@ -11,6 +11,10 @@ node_modules
 dist
 dist-ssr
 *.local
+.supabase-secrets
+scanner-token.txt
+__pycache__/
+*.py[cod]
 .env
 .env.*
 !.env.example

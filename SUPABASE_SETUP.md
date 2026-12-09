@@ -2,15 +2,17 @@
 
 The frontend uses one Supabase project for Auth, Postgres, Storage, and Edge Functions. The connected project URL is `https://nxkbvlifcveobynwviin.supabase.co` (project ref `nxkbvlifcveobynwviin`). The browser uses the project's publishable key only.
 
-Live configuration checked on 2026-12-08: email/password signup is enabled and email confirmation is required. Google and GitHub OAuth are enabled; Azure (Microsoft) is disabled and is not offered by the app. The app checks public Auth provider settings before starting OAuth. The marketplace schema, private bucket, and five Edge Functions are deployed to this project.
+Live configuration checked on 2026-12-09: email/password signup is enabled and email confirmation is required. Google and GitHub OAuth are enabled; Azure (Microsoft) is disabled and is not offered by the app. The app checks public Auth provider settings before starting OAuth. The current database schema and private bucket are deployed to this project. The ClamAV migration and updated Edge Functions require deployment before automatic publication is active.
 
 ## Database and private storage
 
 The marketplace migrations are in `supabase/migrations/`. They create `profiles`, `publisher_profiles`, `admin_roles`, `product_submissions`, `submission_files`, `products`, `wishlist`, and `moderation_logs`, enable RLS on each public table, create the private `submission-quarantine` bucket, and define private object policies. `submission_files.file_kind` distinguishes distribution files, banners, product icons and screenshots.
 
-Distribution files stay in the private bucket with a 50 MiB per-object and 200 MiB per-submission limit. Optional images accept PNG, JPEG or WebP: one banner (8 MiB maximum), one product icon (2 MiB maximum), and up to eight screenshots (8 MiB each); they count toward the submission total. The Edge Function verifies file signatures and calculates SHA-256; the browser MIME type is not trusted. Images remain private while under review. On administrator approval, the moderation function revalidates each image and promotes it to `published-product-banners`, a public-read bucket with no browser write policy. Only approved artwork is placed there. Executables remain quarantined with scanner status `not_configured`; no customer download route is enabled.
+Distribution files stay in the private bucket with a 50 MiB per-object and 200 MiB per-submission limit. Optional images accept PNG, JPEG or WebP: one banner (8 MiB maximum), one product icon (2 MiB maximum), and up to eight screenshots (8 MiB each); they count toward the submission total. The Edge Function verifies file signatures and calculates SHA-256; the browser MIME type is not trusted. All files remain private until ClamAV returns a clean verdict. The database then publishes listing metadata and promotes artwork automatically. Manual approval actions are disabled. Installer binaries remain in private quarantine and are not downloadable from Softish.
 
-The `private` schema is deliberately not exposed through the Data API. Its `is_softish_admin()` helper is called from RLS policies. The moderation RPC runs as `SECURITY INVOKER` and is executable only by `service_role`; the Edge Function checks the authenticated administrator role before it invokes that RPC. Ordinary users cannot write admin roles, moderation logs, product rows, or submission statuses.
+The `private` schema is deliberately not exposed through the Data API. Its `is_softish_admin()` helper is called from RLS policies. Moderation and automatic publication RPCs run as `SECURITY INVOKER` and are executable only by `service_role`; the administrator Edge Function checks the authenticated database role and accepts rejection, suspension, or removal only. Ordinary users cannot write admin roles, moderation logs, product rows, scan results, or submission statuses.
+
+Configure the external ClamAV container and the required Supabase secrets by following [scanner/README.md](./scanner/README.md). Until the HTTPS scanner endpoint and token pass the readiness check, uploads fail closed and submissions cannot auto-publish.
 
 ## Browser environment
 
@@ -31,6 +33,7 @@ Function sources are in `supabase/functions/`. With a Supabase CLI session linke
 supabase functions deploy begin-submission-upload --project-ref nxkbvlifcveobynwviin
 supabase functions deploy register-submission-file --project-ref nxkbvlifcveobynwviin
 supabase functions deploy submit-submission --project-ref nxkbvlifcveobynwviin
+supabase functions deploy scan-submission-file --project-ref nxkbvlifcveobynwviin
 supabase functions deploy withdraw-submission --project-ref nxkbvlifcveobynwviin
 supabase functions deploy moderate-submission --project-ref nxkbvlifcveobynwviin
 ```

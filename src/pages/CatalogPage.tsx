@@ -70,7 +70,7 @@ export function CatalogPage({ mode }: { mode: Mode }) {
     <main className="catalog-page page-frame">
       <header className="catalog-heading">
         <div><span className="eyebrow eyebrow--rule">{mode === "game" ? "Find something to play" : mode === "software" ? "Tools for the way you work" : query ? "Search Softish" : "The full catalogue"}</span><h1>{title}</h1></div>
-        <p>{mode === "game" ? "Browse games by genre and platform. Product information comes from each publisher and is reviewed before listing." : mode === "software" ? "Explore creative applications, developer tools and useful software from independent publishers." : "Search approved listings by product, publisher, description or category."}</p>
+        <p>{mode === "game" ? "Browse games by genre and platform. Product information comes from each publisher and passes automated checks before listing." : mode === "software" ? "Explore creative applications, developer tools and useful software from independent publishers." : "Search published listings by product, publisher, description or category."}</p>
       </header>
 
       <section className="catalog-toolbar" aria-label="Filter catalogue">
@@ -92,7 +92,7 @@ export function CatalogPage({ mode }: { mode: Mode }) {
       <div className="results-line"><span><SlidersHorizontal size={15} /><strong>{loading ? "—" : visibleProducts.length}</strong> {visibleProducts.length === 1 ? "listing" : "listings"}</span><label>Sort by <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}>{sortOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label></div>
 
       {error ? <div className="catalog-error" role="alert"><strong>We could not load the catalogue.</strong><p>{error}</p><button type="button" className="button button--outline" onClick={() => void refresh()}>Try again</button></div> : loading ? <div className="loading-state" role="status"><span className="loading-indicator" />Loading approved listings…</div> : products.length === 0 ? (
-        <div className="catalog-empty"><span className="eyebrow">A new shelf is taking shape</span><h2>Softish is preparing for its first publishers.</h2><p>There are no approved listings yet. Publishers can send a real product for review; nothing appears here until it has been approved.</p><Link className="button button--primary" to="/publish">Publish a product <ArrowRight size={17} /></Link></div>
+        <div className="catalog-empty"><span className="eyebrow">A new shelf is taking shape</span><h2>Softish is preparing for its first publishers.</h2><p>There are no listings yet. Publishers can submit a real product; it appears here after files and product details pass automated checks.</p><Link className="button button--primary" to="/publish">Publish a product <ArrowRight size={17} /></Link></div>
       ) : <ProductGrid items={visibleProducts} variant={variant} emptyTitle="No listings match these filters" emptyMessage="Try another category or clear a filter to browse the full catalogue." />}
     </main>
   );

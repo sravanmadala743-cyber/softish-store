@@ -15,6 +15,9 @@ verify_jwt = true
 [functions.submit-submission]
 verify_jwt = true
 
+[functions.scan-submission-file]
+verify_jwt = true
+
 [functions.withdraw-submission]
 verify_jwt = true
 

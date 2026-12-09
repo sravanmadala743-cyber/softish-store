@@ -99,7 +99,7 @@ export function HomePage() {
             <Link className="button button--primary" to="/discover">Explore the store <ArrowRight size={17} /></Link>
             <Link className="button button--quiet" to="/publish">Publish your software <ArrowUpRight size={16} /></Link>
           </div>
-          <p className="hero-note">Every public listing is reviewed before it reaches the store.</p>
+          <p className="hero-note">Public listings appear after automated file screening and product checks.</p>
         </div>
         <div className="game-banner-panel" aria-label="Discover games on Softish">
           <div className="game-banner-panel__heading"><span>Game discovery</span><Link to="/games">All games <ArrowUpRight size={14} /></Link></div>
@@ -128,7 +128,7 @@ export function HomePage() {
         {error ? <div className="catalog-error" role="alert"><strong>The catalogue is temporarily unavailable.</strong><p>{error}</p></div> : loading ? <div className="loading-state" role="status"><span className="loading-indicator" />Loading approved listings…</div> : recent.length ? <ProductGrid items={recent} variant="mixed" /> : (
           <div className="catalog-welcome">
             <div className="catalog-welcome__mark"><Sparkles size={25} strokeWidth={1.5} aria-hidden="true" /></div>
-            <div><span className="eyebrow">The first shelf is being prepared</span><h3>We’re welcoming our first publishers.</h3><p>There are no approved products yet. Send in a game or application for review and it can become part of the catalogue.</p></div>
+            <div><span className="eyebrow">The first shelf is being prepared</span><h3>We’re welcoming our first publishers.</h3><p>There are no listings yet. Submit a real game or application; it appears after its files and product details pass automated checks.</p></div>
             <Link className="button button--primary" to="/publish">Publish a product <ArrowRight size={16} /></Link>
           </div>
         )}
@@ -138,7 +138,7 @@ export function HomePage() {
       <CategoryShelf title="Tools for the things you make." intro="Explore software for creative work, development and everyday tasks." to="/software" categories={softwareCategories} tone="software" />
 
       <section className="indie-banner page-frame">
-        <div className="indie-banner__copy"><span className="eyebrow eyebrow--light">For independent creators</span><h2>Independent work<br /><span>deserves a place.</span></h2><p>Softish welcomes game makers and software publishers. Submissions stay private while they are reviewed.</p></div>
+        <div className="indie-banner__copy"><span className="eyebrow eyebrow--light">For independent creators</span><h2>Independent work<br /><span>deserves a place.</span></h2><p>Softish welcomes game makers and software publishers. Submissions stay private while automated checks run.</p></div>
         {indie.length ? <div className="indie-banner__list"><span>Indie games on Softish</span><ProductGrid items={indie} variant="games" /></div> : <div className="indie-banner__action"><span>Build something worth sharing?</span><Link className="button button--light" to="/publish">Publish your software <ArrowRight size={16} /></Link></div>}
       </section>
     </main>

@@ -79,7 +79,7 @@ export function AuthPage() {
         <Brand className="auth-brand" to="/auth" label="Softish Store sign in" />
         <span className="eyebrow eyebrow--rule">Everything digital. One destination.</span>
         <h1 id="auth-title">{mode === "signup" ? "Make room for discovery." : mode === "reset" ? "Get back to your account." : "A better place to find digital things."}</h1>
-        <p className="auth-intro">Sign in to explore the marketplace, save products and publish software for review.</p>
+        <p className="auth-intro">Sign in to explore the marketplace, save products and publish software.</p>
 
         {!configured ? <div className="integration-message" role="alert"><strong>Authentication is not configured.</strong><p>Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> to a local <code>.env</code>, or set the corresponding GitHub Actions repository variables for deployment. No account flow can run until a Supabase project is connected.</p></div> : <>
           {mode !== "reset" && <div className="auth-providers" aria-label="Sign in options">

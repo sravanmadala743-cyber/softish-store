@@ -39,7 +39,7 @@ export function AccountPage() {
       </section>
       <div className="account-links">
         <Link to="/publisher"><span><strong>Publisher dashboard</strong><small>View and manage your submissions.</small></span><ArrowRight size={17} /></Link>
-        <Link to="/publish"><span><strong>Publish your software</strong><small>Send a product and files for review.</small></span><ArrowRight size={17} /></Link>
+        <Link to="/publish"><span><strong>Publish your software</strong><small>Send a product and files for automated checks.</small></span><ArrowRight size={17} /></Link>
         {admin && <Link to="/admin"><span><strong>Moderation queue</strong><small>Administrator tools are assigned to your account.</small></span><ShieldCheck size={17} /></Link>}
       </div>
       {error && <p className="form-alert form-alert--error" role="alert">{error}</p>}
