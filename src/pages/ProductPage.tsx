@@ -1,9 +1,22 @@
 import { ArrowLeft, ArrowUpRight, ExternalLink, Heart } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ProductArtwork } from "../components/ProductArtwork";
+import type { Product } from "../data/products";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useProducts } from "../state/productContext";
 import { useWishlist } from "../state/useWishlist";
+
+function priceLabel(product: Product) {
+  if (product.price.kind === "free") return "Free";
+  if (product.price.kind === "paid") return new Intl.NumberFormat(undefined, { style: "currency", currency: product.price.currency }).format(product.price.amount);
+  return "Price not listed";
+}
+
+function licenseLabel(product: Product) {
+  if (product.licenseType === "open-source") return "Open-source";
+  if (product.licenseType === "unknown") return "Not confirmed";
+  return product.licenseType;
+}
 
 export function ProductPage() {
   const { slug } = useParams();
@@ -12,19 +25,52 @@ export function ProductPage() {
   const { contains, toggle, error: wishlistError } = useWishlist();
   useDocumentTitle(product?.name ?? "Product listing");
 
-  if (loading) return <main className="not-found page-frame"><span className="eyebrow">Softish catalogue</span><h1>Loading this listing.</h1><p>Please wait while the approved product catalogue is checked.</p></main>;
+  if (loading) return <main className="not-found page-frame"><span className="eyebrow">Softish catalogue</span><h1>Loading this listing.</h1><p>Please wait while the approved catalogue is checked.</p></main>;
   if (error) return <main className="not-found page-frame"><span className="eyebrow">Catalogue unavailable</span><h1>We could not load this listing.</h1><p>{error}</p><Link className="button button--primary" to="/discover">Back to Discover <ArrowLeft size={16} /></Link></main>;
-  if (!product) return <main className="not-found page-frame"><span className="eyebrow">Listing not found</span><h1>That page has moved on.</h1><p>This product is not in the currently approved catalogue.</p><Link className="button button--primary" to="/discover">Back to Discover <ArrowLeft size={16} /></Link></main>;
+  if (!product) return <main className="not-found page-frame"><span className="eyebrow">Listing not found</span><h1>That product is not in the approved catalogue.</h1><p>It may have been removed or its listing address may have changed.</p><Link className="button button--primary" to="/discover">Browse the store <ArrowLeft size={16} /></Link></main>;
 
   const saved = contains(product.id);
-  const category = product.type === "game" ? `Game · ${product.genres.join(", ") || product.category}` : `Software · ${product.category}`;
+  const category = product.type === "game" ? product.genres.join(", ") || product.category : product.category;
 
   return (
-    <main className="product-page page-frame">
-      <Link to={product.type === "game" ? "/games" : "/software"} className="back-link"><ArrowLeft size={15} /> Back to {product.type === "game" ? "Games" : "Software"}</Link>
+    <main className={`product-page product-page--${product.type} page-frame`}>
+      <Link to={product.type === "game" ? "/games" : "/software"} className="back-link"><ArrowLeft size={16} />Back to {product.type === "game" ? "Games" : "Software"}</Link>
+      <header className="product-page-heading">
+        <span className="eyebrow">{product.type === "game" ? "PC game" : "PC software"} <i /> {category}</span>
+        <h1>{product.name}</h1>
+        <p>By {product.developer}</p>
+      </header>
+
       <div className="product-detail-grid">
-        <div className="product-detail-main"><div className="detail-artwork"><ProductArtwork product={product} variant="feature" /><span className="artwork-note">Original Softish editorial artwork · not official product art</span></div><section className="product-description"><span className="eyebrow">About this listing</span><h2>{product.name}, at a glance</h2><p>{product.detailedDescription}</p></section><section className="product-gallery"><div><span className="eyebrow">Product media</span><h2>Gallery</h2></div><div className="media-empty"><span>Media has not been supplied for this listing.</span><p>Only media reviewed for this store will appear here.</p></div></section></div>
-        <aside className="product-detail-side"><div className="detail-heading"><span className="eyebrow eyebrow--rule">Approved listing</span><h1>{product.name}</h1><p>{category}</p></div><div className="detail-price"><span>No price listed</span><small>Softish does not process purchases yet.</small></div><div className="detail-actions"><button className={`button button--outline button--wide ${saved ? "is-saved" : ""}`} type="button" onClick={() => void toggle(product.id)} aria-pressed={saved}><Heart size={16} fill={saved ? "currentColor" : "none"} />{saved ? "Saved to wishlist" : "Add to wishlist"}</button>{wishlistError && <p className="form-alert form-alert--error" role="alert">Wishlist could not be updated: {wishlistError}</p>}</div><div className="distribution-note"><span className="distribution-mark"><ExternalLink size={16} /></span><div><strong>Store listing only</strong><p>Product files remain in private quarantine and are not available for download.</p></div></div><dl className="product-facts"><div><dt>Publisher</dt><dd>{product.developer}</dd></div><div><dt>Category</dt><dd>{product.category}</dd></div><div><dt>Operating systems</dt><dd>{product.operatingSystems.join(", ") || "Not provided"}</dd></div><div><dt>License</dt><dd>{product.license}</dd></div><div><dt>License type</dt><dd>{product.licenseType === "open-source" ? "Open-source" : product.licenseType === "unknown" ? "Not confirmed" : product.licenseType}</dd></div><div><dt>Version</dt><dd>{product.version || "Not provided"}</dd></div><div><dt>Distribution</dt><dd>Listing only · files not hosted for customers</dd></div></dl>{product.officialWebsite && <a className="official-site-link" href={product.officialWebsite} target="_blank" rel="noreferrer">Visit official website <ArrowUpRight size={15} /></a>}<p className="detail-caveat">Product information was supplied by its publisher and reviewed by Softish. Listing approval is not a partnership or endorsement.</p></aside>
+        <div className="product-detail-main">
+          <div className="detail-artwork"><ProductArtwork product={product} variant="feature" /></div>
+          <section className="product-description">
+            <span className="eyebrow">About this listing</span>
+            <h2>{product.type === "game" ? "About the game" : "About the software"}</h2>
+            <p>{product.detailedDescription}</p>
+          </section>
+          {product.screenshots.length > 0 && <section className="product-gallery"><div><span className="eyebrow">From the publisher</span><h2>Screenshots</h2></div><div className="product-gallery__items">{product.screenshots.map((image, index) => <img key={image} src={image} alt={`${product.name} screenshot ${index + 1}`} loading="lazy" />)}</div></section>}
+        </div>
+
+        <aside className="product-detail-side" aria-label="Product information">
+          <div className="detail-price"><span>{priceLabel(product)}</span><small>Softish is a listing and discovery service. Checkout is not available.</small></div>
+          <button className={`button button--outline button--wide ${saved ? "is-saved" : ""}`} type="button" onClick={() => void toggle(product.id)} aria-pressed={saved}>
+            <Heart size={17} fill={saved ? "currentColor" : "none"} />{saved ? "Saved to wishlist" : "Add to wishlist"}
+          </button>
+          {wishlistError && <p className="form-alert form-alert--error" role="alert">Wishlist could not be updated: {wishlistError}</p>}
+          <div className="distribution-note"><span className="distribution-mark"><ExternalLink size={18} /></span><div><strong>Store listing only</strong><p>Softish does not host or offer customer downloads for this listing.</p></div></div>
+          <dl className="product-facts">
+            <div><dt>Publisher</dt><dd>{product.developer}</dd></div>
+            <div><dt>Category</dt><dd>{category}</dd></div>
+            <div><dt>Operating systems</dt><dd>{product.operatingSystems.join(", ") || "Not provided"}</dd></div>
+            <div><dt>Version</dt><dd>{product.version || "Not provided"}</dd></div>
+            <div><dt>License</dt><dd>{product.license} · {licenseLabel(product)}</dd></div>
+            {product.systemRequirements && <div><dt>System requirements</dt><dd>{product.systemRequirements}</dd></div>}
+            <div><dt>Added</dt><dd><time dateTime={product.dateAdded}>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(product.dateAdded))}</time></dd></div>
+          </dl>
+          {product.officialWebsite && <a className="official-site-link" href={product.officialWebsite} target="_blank" rel="noreferrer">Visit publisher website <ArrowUpRight size={16} /></a>}
+          <p className="detail-caveat">Details are supplied by the publisher and reviewed before listing. Approval does not imply a partnership or endorsement.</p>
+        </aside>
       </div>
     </main>
   );

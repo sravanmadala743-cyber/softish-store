@@ -42,7 +42,7 @@ function StorefrontLayout() {
 }
 
 function AppRoutes() {
-  return <Suspense fallback={<main className="auth-loading" role="status"><span className="loading-indicator" />Loading the Softish Storeâ€¦</main>}><Routes>
+  return <Suspense fallback={<main className="auth-loading" role="status"><span className="loading-indicator" />Loading the Softish Store…</main>}><Routes>
     <Route path="/auth" element={<AuthEntry />} />
     <Route path="/auth/callback" element={<AuthCallbackPage />} />
     <Route path="/auth/reset" element={<PasswordUpdatePage />} />

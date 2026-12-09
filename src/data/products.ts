@@ -25,6 +25,7 @@ export interface Product {
   officialWebsite: string | null;
   officialDownloadUrl: string | null;
   artwork: string;
+  artworkUrl?: string | null;
   screenshots: string[];
   dateAdded: string;
   featured: boolean;

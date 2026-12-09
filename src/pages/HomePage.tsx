@@ -1,37 +1,119 @@
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import {
+  ArrowRight, ArrowUpRight, AudioLines, BookOpen, Box, CarFront, Code2, Compass,
+  Gamepad2, Ghost, Image, Layers3, Map, Puzzle, ShieldCheck, Sparkles,
+  Video, Wrench,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
-import storeLogo from "../assets/softish-store-logo.png";
+import storeMark from "../assets/softish-store-mark.png";
 import { ProductGrid } from "../components/ProductGrid";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useProducts } from "../state/productContext";
 
-const categories = [
-  { title: "Games", eyebrow: "Play", description: "Worlds worth stepping into.", to: "/games" },
-  { title: "Creative software", eyebrow: "Make", description: "Tools for image, motion and sound.", to: "/software?category=Image%20editing" },
-  { title: "Development tools", eyebrow: "Build", description: "From an idea to a finished release.", to: "/software?category=Development" },
-  { title: "Productivity", eyebrow: "Focus", description: "A little more room to think.", to: "/software?category=Productivity" },
-  { title: "Utilities", eyebrow: "Tune", description: "Useful additions for a working PC.", to: "/software?category=Utilities" },
+type BrowseCategory = { name: string; to: string; icon: LucideIcon };
+
+const gameCategories: BrowseCategory[] = [
+  { name: "Action", to: "/games?genre=Action", icon: Gamepad2 },
+  { name: "Adventure", to: "/games?genre=Adventure", icon: Compass },
+  { name: "RPG", to: "/games?genre=RPG", icon: BookOpen },
+  { name: "Strategy", to: "/games?genre=Strategy", icon: Map },
+  { name: "Simulation", to: "/games?genre=Simulation", icon: Layers3 },
+  { name: "Racing", to: "/games?genre=Racing", icon: CarFront },
+  { name: "Horror", to: "/games?genre=Horror", icon: Ghost },
+  { name: "Indie", to: "/games?genre=Indie", icon: Puzzle },
 ];
 
+const softwareCategories: BrowseCategory[] = [
+  { name: "Development", to: "/software?category=Development", icon: Code2 },
+  { name: "Video editing", to: "/software?category=Video%20editing", icon: Video },
+  { name: "Image editing", to: "/software?category=Image%20editing", icon: Image },
+  { name: "3D & animation", to: "/software?category=3D%20and%20animation", icon: Box },
+  { name: "Productivity", to: "/software?category=Productivity", icon: Layers3 },
+  { name: "Audio", to: "/software?category=Audio", icon: AudioLines },
+  { name: "Utilities", to: "/software?category=Utilities", icon: Wrench },
+  { name: "Security", to: "/software?category=Security", icon: ShieldCheck },
+];
+
+function CategoryShelf({ title, intro, to, categories, tone }: {
+  title: string;
+  intro: string;
+  to: string;
+  categories: BrowseCategory[];
+  tone: "games" | "software";
+}) {
+  return (
+    <section className={`browse-shelf browse-shelf--${tone} page-frame`}>
+      <div className="browse-shelf__heading">
+        <div><span className="eyebrow">Browse {tone}</span><h2>{title}</h2><p>{intro}</p></div>
+        <Link className="text-link" to={to}>View all {tone} <ArrowRight size={16} /></Link>
+      </div>
+      <div className="category-grid">
+        {categories.map(({ name, to: categoryTo, icon: Icon }, index) => (
+          <Link className="category-tile" to={categoryTo} key={name}>
+            <span className="category-tile__index">{String(index + 1).padStart(2, "0")}</span>
+            <Icon size={22} strokeWidth={1.7} aria-hidden="true" />
+            <strong>{name}</strong>
+            <ArrowUpRight className="category-tile__arrow" size={16} aria-hidden="true" />
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function HomePage() {
-  useDocumentTitle("Everything digital. One destination.");
+  useDocumentTitle("Discover games and software");
   const { products, loading, error } = useProducts();
-  const newest = [...products].slice(0, 4);
+  const recent = products.slice(0, 4);
+  const indie = products.filter((product) => product.type === "game" && product.genres.includes("Indie")).slice(0, 3);
 
   return (
-    <main>
+    <main className="store-home">
       <section className="home-hero page-frame">
-        <div className="hero-copy"><span className="eyebrow eyebrow--rule">A new independent marketplace</span><h1>Everything digital.<br /><em>One destination.</em></h1><p className="hero-description">Softish brings PC games and useful software into one considered place, with product details from the people who make them.</p><div className="hero-actions"><Link className="button button--primary" to="/games">Browse games <ArrowRight size={16} /></Link><Link className="button button--quiet" to="/software">Explore software <ArrowUpRight size={16} /></Link></div><div className="hero-footnote">Built for independent publishers and curious players</div></div>
-        <div className="hero-editorial" role="img" aria-label="Softish Store logo and tagline"><div className="hero-editorial__masthead"><span>SOFTISH STORE</span><span>GAMES / SOFTWARE</span></div><img className="hero-editorial__logo" src={storeLogo} alt="" /><div className="hero-editorial__footer"><span>Everything digital. One destination.</span><span>PC</span></div></div>
+        <div className="hero-copy">
+          <span className="eyebrow eyebrow--rule">Softish Store · PC games & software</span>
+          <h1>Discover your<br /><span>next favourite.</span></h1>
+          <p className="hero-description">Games, creative tools and powerful software. All in one place.</p>
+          <div className="hero-actions">
+            <Link className="button button--primary" to="/discover">Explore the store <ArrowRight size={17} /></Link>
+            <Link className="button button--quiet" to="/publish">Publish your software <ArrowUpRight size={16} /></Link>
+          </div>
+          <p className="hero-note">Every public listing is reviewed before it reaches the store.</p>
+        </div>
+        <div className="hero-stage" aria-label="Softish Store, a destination for PC games and software" role="img">
+          <span className="hero-stage__topline"><span>SOFTISH STORE</span><span>01 / PC</span></span>
+          <div className="hero-stage__center">
+            <img src={storeMark} alt="" />
+            <div><span>Everything digital</span><strong>One destination.</strong></div>
+          </div>
+          <div className="hero-stage__links">
+            <Link to="/games"><Gamepad2 size={17} />Games<ArrowUpRight size={15} /></Link>
+            <Link to="/software"><Code2 size={17} />Software<ArrowUpRight size={15} /></Link>
+          </div>
+        </div>
       </section>
 
-      {error ? <section className="section page-frame"><div className="catalog-error" role="alert"><strong>Listings are temporarily unavailable.</strong><p>{error}</p></div></section> : products.length > 0 ? <section className="section page-frame"><div className="section-heading"><div><span className="eyebrow">Recently approved</span><h2>New to Softish</h2></div><Link className="text-link" to="/discover">View all listings <ArrowRight size={15} /></Link></div><ProductGrid items={newest} /></section> : !loading ? <section className="section page-frame"><div className="marketplace-empty"><div className="marketplace-empty__index">SOFTISH / 001</div><div><span className="eyebrow">Publisher submissions are open</span><h2>Softish is preparing for its first publishers.</h2><p>There are no approved products to browse yet. Publishers can submit their software for review; each listing is checked before it appears here.</p><Link className="button button--primary" to="/publish">Publish your software <ArrowRight size={16} /></Link></div></div></section> : <section className="section page-frame"><div className="loading-state">Loading approved listings…</div></section>}
+      <section className="store-shelf page-frame" aria-labelledby="recent-heading">
+        <div className="section-heading">
+          <div><span className="eyebrow">From the catalogue</span><h2 id="recent-heading">Recently added</h2></div>
+          <Link className="text-link" to="/discover">Browse all listings <ArrowRight size={16} /></Link>
+        </div>
+        {error ? <div className="catalog-error" role="alert"><strong>The catalogue is temporarily unavailable.</strong><p>{error}</p></div> : loading ? <div className="loading-state" role="status"><span className="loading-indicator" />Loading approved listings…</div> : recent.length ? <ProductGrid items={recent} variant="mixed" /> : (
+          <div className="catalog-welcome">
+            <div className="catalog-welcome__mark"><Sparkles size={25} strokeWidth={1.5} aria-hidden="true" /></div>
+            <div><span className="eyebrow">The first shelf is being prepared</span><h3>We’re welcoming our first publishers.</h3><p>There are no approved products yet. Send in a game or application for review and it can become part of the catalogue.</p></div>
+            <Link className="button button--primary" to="/publish">Publish a product <ArrowRight size={16} /></Link>
+          </div>
+        )}
+      </section>
 
-      <section className="section section--categories page-frame"><div className="section-heading"><div><span className="eyebrow">Browse the catalogue</span><h2>Games, tools and everyday software</h2></div><p>Choose a category to explore what's available on Softish.</p></div><div className="category-grid">{categories.map((category, index) => <Link className="category-tile" to={category.to} key={category.title}><span className="category-number">0{index + 1} / {category.eyebrow}</span><span className="category-tile__copy"><strong>{category.title}</strong><small>{category.description}</small></span><ArrowUpRight size={16} className="category-arrow" /></Link>)}</div></section>
+      <CategoryShelf title="Find a game for your kind of play." intro="Browse by genre, from quick sessions to worlds that stay with you." to="/games" categories={gameCategories} tone="games" />
+      <CategoryShelf title="Tools for the things you make." intro="Explore software for creative work, development and everyday tasks." to="/software" categories={softwareCategories} tone="software" />
 
-      <section className="publisher-callout page-frame"><span className="eyebrow eyebrow--light">For independent creators</span><div><h2>Make a place for<br /><em>your next release.</em></h2><p>Submit a game or software product. Files stay private while the Softish team reviews the listing.</p></div><Link className="button button--light" to="/publish">Publish your software <ArrowRight size={16} /></Link></section>
-
-      <section className="closing-note page-frame"><span className="eyebrow">The Softish idea</span><p>Good software should be easy to find.<br /><em>Good games should find their people.</em></p><Link className="text-link" to="/about">A little about Softish <ArrowRight size={15} /></Link></section>
+      <section className="indie-banner page-frame">
+        <div className="indie-banner__copy"><span className="eyebrow eyebrow--light">For independent creators</span><h2>Independent work<br /><span>deserves a place.</span></h2><p>Softish welcomes game makers and software publishers. Submissions stay private while they are reviewed.</p></div>
+        {indie.length ? <div className="indie-banner__list"><span>Indie games on Softish</span><ProductGrid items={indie} variant="games" /></div> : <div className="indie-banner__action"><span>Build something worth sharing?</span><Link className="button button--light" to="/publish">Publish your software <ArrowRight size={16} /></Link></div>}
+      </section>
     </main>
   );
 }

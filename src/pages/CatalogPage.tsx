@@ -1,4 +1,4 @@
-import { ArrowRight, RotateCcw, Search } from "lucide-react";
+import { ArrowRight, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ProductGrid } from "../components/ProductGrid";
@@ -9,7 +9,9 @@ import { useProducts } from "../state/productContext";
 type Mode = ProductType | "all";
 type SortKey = "recent" | "name-asc" | "name-desc";
 const sortOptions: { value: SortKey; label: string }[] = [
-  { value: "recent", label: "Recently added" }, { value: "name-asc", label: "Name: A to Z" }, { value: "name-desc", label: "Name: Z to A" },
+  { value: "recent", label: "Recently added" },
+  { value: "name-asc", label: "Name: A to Z" },
+  { value: "name-desc", label: "Name: Z to A" },
 ];
 
 function updateParam(setSearchParams: ReturnType<typeof useSearchParams>[1], key: string, value: string) {
@@ -22,7 +24,8 @@ function updateParam(setSearchParams: ReturnType<typeof useSearchParams>[1], key
 
 function matchesQuery(product: Product, query: string) {
   if (!query.trim()) return true;
-  const words = [product.name, product.description, product.detailedDescription, product.category, product.developer, product.license, ...product.genres].join(" ").toLocaleLowerCase();
+  const fields = [product.name, product.description, product.detailedDescription, product.category, product.developer, product.license, product.type, ...product.genres];
+  const words = fields.join(" ").toLocaleLowerCase();
   return query.trim().toLocaleLowerCase().split(/\s+/).every((term) => words.includes(term));
 }
 
@@ -35,39 +38,62 @@ export function CatalogPage({ mode }: { mode: Mode }) {
   const genre = searchParams.get("genre") ?? "";
   const platform = searchParams.get("platform") ?? "";
   const license = (searchParams.get("license") ?? "") as LicenseType | "";
-  const title = mode === "game" ? "Games" : mode === "software" ? "Software" : mode === "all" && query ? "Search the catalogue" : "Discover";
+  const price = searchParams.get("price") ?? "";
+  const typeFilter = searchParams.get("type") ?? "";
+  const title = mode === "game" ? "Games" : mode === "software" ? "Software" : query ? "Search results" : "Discover";
+  const hasPriceData = products.some((product) => product.price.kind !== "not-listed");
+  const categoryOptions = mode === "game" ? gameGenres : mode === "software" ? softwareCategories : [...gameGenres, ...softwareCategories];
+  const categoryKey = mode === "game" ? "genre" : "category";
+  const categoryValue = mode === "game" ? genre : category;
+  const categoryLabel = mode === "game" ? "Genre" : "Category";
   useDocumentTitle(title);
 
   const visibleProducts = useMemo(() => products.filter((product) => {
     if (mode !== "all" && product.type !== mode) return false;
+    if (mode === "all" && typeFilter && product.type !== typeFilter) return false;
     if (!matchesQuery(product, query)) return false;
-    if (category && product.category !== category) return false;
-    if (genre && !product.genres.includes(genre)) return false;
+    if (mode === "game" && genre && !product.genres.includes(genre)) return false;
+    if (mode === "software" && category && product.category !== category) return false;
+    if (mode === "all" && category && !(product.category === category || (product.type === "game" && product.genres.includes(category)))) return false;
     if (platform && !product.operatingSystems.includes(platform)) return false;
     if (license && product.licenseType !== license) return false;
+    if (price === "free" && product.price.kind !== "free") return false;
+    if (price === "paid" && product.price.kind !== "paid") return false;
     return true;
-  }).sort((a, b) => sort === "name-asc" ? a.name.localeCompare(b.name) : sort === "name-desc" ? b.name.localeCompare(a.name) : b.dateAdded.localeCompare(a.dateAdded)), [category, genre, license, mode, platform, products, query, sort]);
+  }).sort((a, b) => sort === "name-asc" ? a.name.localeCompare(b.name) : sort === "name-desc" ? b.name.localeCompare(a.name) : b.dateAdded.localeCompare(a.dateAdded)), [category, genre, license, mode, platform, price, products, query, sort, typeFilter]);
 
-  const resetFilters = () => { setSearchParams(query ? { q: query } : {}, { replace: true }); setSort("recent"); };
-  const activeFilters = Boolean(category || genre || platform || license || query);
-  const categoryOptions = mode === "game" ? gameGenres : softwareCategories;
-  const categoryLabel = mode === "game" ? "Genre" : "Category";
+  const activeFilters = Boolean(category || genre || platform || license || price || typeFilter || query);
+  const resetFilters = () => { setSearchParams({}, { replace: true }); setSort("recent"); };
+  const variant = mode === "game" || typeFilter === "game" ? "games" : mode === "software" || typeFilter === "software" ? "software" : "mixed";
 
   return (
     <main className="catalog-page page-frame">
-      <div className="catalog-heading"><div><span className="eyebrow eyebrow--rule">{mode === "all" ? "One catalogue, many directions" : mode === "game" ? "Find something to play" : "Tools for the way you work"}</span><h1>{title}</h1></div><p>{mode === "game" ? "Explore approved game listings, with publisher supplied details and operating system information." : mode === "software" ? "Browse approved creative apps, developer tools and practical utilities." : "Search approved Softish listings by product, description, category, publisher or license."}</p></div>
-      <div className="catalog-controls">
-        <label className="filter-field filter-field--search"><span>Search</span><span className="filter-input"><Search size={16} /><input type="search" value={query} onChange={(event) => updateParam(setSearchParams, "q", event.target.value)} placeholder="Name, description, category…" /></span></label>
-        {mode !== "all" && <label className="filter-field"><span>{categoryLabel}</span><select value={mode === "game" ? genre : category} onChange={(event) => updateParam(setSearchParams, mode === "game" ? "genre" : "category", event.target.value)}><option value="">All {categoryLabel.toLowerCase()}s</option>{categoryOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>}
-        <label className="filter-field"><span>Operating system</span><select value={platform} onChange={(event) => updateParam(setSearchParams, "platform", event.target.value)}><option value="">All platforms</option>{["Windows", "macOS", "Linux"].map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-        <label className="filter-field"><span>License</span><select value={license} onChange={(event) => updateParam(setSearchParams, "license", event.target.value)}>{licenseTypes.map((item) => <option key={item.value || "all"} value={item.value}>{item.label}</option>)}</select></label>
-        <label className="filter-field"><span>Sort by</span><select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}>{sortOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>
-        {activeFilters && <button className="reset-filters" type="button" onClick={resetFilters}><RotateCcw size={14} /> Reset filters</button>}
-      </div>
-      {error ? <div className="catalog-error" role="alert"><strong>We could not load the catalogue.</strong><p>{error}</p><button type="button" className="button button--outline" onClick={() => void refresh()}>Try again</button></div> : <>
-        <div className="results-line"><span><strong>{loading ? "—" : visibleProducts.length}</strong> {visibleProducts.length === 1 ? "listing" : "listings"}</span><span>{loading ? "Loading approved products…" : "Publisher submitted · reviewed before listing"}</span></div>
-        {loading ? <div className="loading-state">Loading approved product listings…</div> : products.length === 0 ? <div className="catalog-empty"><span className="eyebrow">First editions are being prepared</span><h2>The marketplace is preparing for its first publishers.</h2><p>Softish has no approved product listings yet. If you make a legitimate game or useful software, you can send it to the team for review.</p><Link className="button button--primary" to="/publish">Publish your software <ArrowRight size={16} /></Link></div> : <ProductGrid items={visibleProducts} emptyTitle="No listings match these filters" emptyMessage="Try a wider search, or clear some filters to see all available products." />}
-      </>}
+      <header className="catalog-heading">
+        <div><span className="eyebrow eyebrow--rule">{mode === "game" ? "Find something to play" : mode === "software" ? "Tools for the way you work" : query ? "Search Softish" : "The full catalogue"}</span><h1>{title}</h1></div>
+        <p>{mode === "game" ? "Browse games by genre and platform. Product information comes from each publisher and is reviewed before listing." : mode === "software" ? "Explore creative applications, developer tools and useful software from independent publishers." : "Search approved listings by product, publisher, description or category."}</p>
+      </header>
+
+      <section className="catalog-toolbar" aria-label="Filter catalogue">
+        <label className="catalog-search">
+          <span className="sr-only">Search by name, publisher, description or category</span>
+          <Search size={18} aria-hidden="true" />
+          <input type="search" value={query} onChange={(event) => updateParam(setSearchParams, "q", event.target.value)} placeholder="Search games, apps and publishers" />
+        </label>
+        <div className="catalog-filters">
+          {mode === "all" && <label className="filter-field"><span>Type</span><select value={typeFilter} onChange={(event) => updateParam(setSearchParams, "type", event.target.value)}><option value="">Games & software</option><option value="game">Games</option><option value="software">Software</option></select></label>}
+          <label className="filter-field"><span>{categoryLabel}</span><select value={categoryValue} onChange={(event) => updateParam(setSearchParams, categoryKey, event.target.value)}><option value="">All {categoryLabel.toLowerCase()}s</option>{categoryOptions.map((option, index) => <option key={`${option}-${index}`} value={option}>{option}</option>)}</select></label>
+          <label className="filter-field"><span>Platform</span><select value={platform} onChange={(event) => updateParam(setSearchParams, "platform", event.target.value)}><option value="">All platforms</option>{["Windows", "macOS", "Linux"].map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+          <label className="filter-field"><span>License</span><select value={license} onChange={(event) => updateParam(setSearchParams, "license", event.target.value)}>{licenseTypes.map((item) => <option key={item.value || "all"} value={item.value}>{item.label}</option>)}</select></label>
+          {hasPriceData && <label className="filter-field"><span>Price</span><select value={price} onChange={(event) => updateParam(setSearchParams, "price", event.target.value)}><option value="">Any price</option><option value="free">Free</option><option value="paid">Paid</option></select></label>}
+        </div>
+        {activeFilters && <button className="reset-filters" type="button" onClick={resetFilters}><RotateCcw size={14} />Clear filters</button>}
+      </section>
+
+      <div className="results-line"><span><SlidersHorizontal size={15} /><strong>{loading ? "—" : visibleProducts.length}</strong> {visibleProducts.length === 1 ? "listing" : "listings"}</span><label>Sort by <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}>{sortOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label></div>
+
+      {error ? <div className="catalog-error" role="alert"><strong>We could not load the catalogue.</strong><p>{error}</p><button type="button" className="button button--outline" onClick={() => void refresh()}>Try again</button></div> : loading ? <div className="loading-state" role="status"><span className="loading-indicator" />Loading approved listings…</div> : products.length === 0 ? (
+        <div className="catalog-empty"><span className="eyebrow">A new shelf is taking shape</span><h2>Softish is preparing for its first publishers.</h2><p>There are no approved listings yet. Publishers can send a real product for review; nothing appears here until it has been approved.</p><Link className="button button--primary" to="/publish">Publish a product <ArrowRight size={17} /></Link></div>
+      ) : <ProductGrid items={visibleProducts} variant={variant} emptyTitle="No listings match these filters" emptyMessage="Try another category or clear a filter to browse the full catalogue." />}
     </main>
   );
 }

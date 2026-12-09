@@ -5,40 +5,44 @@ import { useWishlist } from "../state/useWishlist";
 import { ProductArtwork } from "./ProductArtwork";
 
 function priceText(product: Product) {
-  if (product.price.kind === "free") return "Free download";
+  if (product.price.kind === "free") return "Free";
   if (product.price.kind === "paid") {
     return new Intl.NumberFormat(undefined, { style: "currency", currency: product.price.currency }).format(product.price.amount);
   }
   return "Price not listed";
 }
 
+function licenseText(product: Product) {
+  if (product.licenseType === "open-source") return "Open-source";
+  if (product.licenseType === "unknown") return "License not confirmed";
+  return product.licenseType;
+}
+
 export function ProductCard({ product }: { product: Product }) {
   const { contains, toggle } = useWishlist();
   const saved = contains(product.id);
+  const category = product.type === "game" ? product.genres[0] ?? product.category : product.category;
 
   return (
-    <article className="product-card">
+    <article className={`product-card product-card--${product.type}`}>
       <div className="product-card__visual">
         <Link className="product-card__cover-link" to={`/product/${product.slug}`} aria-label={`View ${product.name}`}>
           <ProductArtwork product={product} />
         </Link>
-        <button
-          className={`icon-button save-button ${saved ? "is-saved" : ""}`}
-          type="button"
+        <button className={`icon-button save-button ${saved ? "is-saved" : ""}`} type="button"
           aria-label={saved ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
-          aria-pressed={saved}
-          onClick={() => toggle(product.id)}
-        >
-          <Heart size={17} strokeWidth={1.7} fill={saved ? "currentColor" : "none"} />
+          aria-pressed={saved} onClick={() => toggle(product.id)}>
+          <Heart size={18} strokeWidth={1.8} fill={saved ? "currentColor" : "none"} />
         </button>
       </div>
       <div className="product-card__body">
-        <div className="product-card__eyebrow"><span>{product.type === "game" ? "Game" : product.category}</span><span>{priceText(product)}</span></div>
+        <div className="product-card__eyebrow"><span>{category}</span><span>{priceText(product)}</span></div>
         <Link className="product-card__title" to={`/product/${product.slug}`}>
-          <span>{product.name}</span><ArrowUpRight size={16} aria-hidden="true" />
+          <span>{product.name}</span><ArrowUpRight size={17} aria-hidden="true" />
         </Link>
-        <p>{product.description}</p>
-        <div className="product-card__meta"><span>{product.licenseType === "open-source" ? "Open-source" : product.licenseType}</span><span>{product.operatingSystems.join(" · ")}</span></div>
+        <p className="product-card__publisher">By {product.developer}</p>
+        <p className="product-card__description">{product.description}</p>
+        <div className="product-card__meta"><span>{licenseText(product)}</span><span>{product.operatingSystems.join(" · ") || "Platforms not listed"}</span></div>
       </div>
     </article>
   );

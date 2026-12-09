@@ -1,20 +1,19 @@
+import storeMark from "../assets/softish-store-mark.png";
 import type { Product } from "../data/products";
 
-const artworkMark: Record<string, string> = {
-  godot: "G", blender: "03", krita: "K", gimp: "IMG", obs: "REC", audacity: "AUDIO",
-  ancient: "0 AD", transit: "ROUTES", racing: "LAP 01",
-};
-
 export function ProductArtwork({ product, variant = "card" }: { product: Product; variant?: "card" | "feature" }) {
-  const mark = artworkMark[product.artwork] ?? (product.type === "game" ? "PLAY" : "TOOL");
+  if (product.artworkUrl) {
+    return <img className={`product-art product-art--${variant}`} src={product.artworkUrl} alt={`${product.name} artwork`} loading="lazy" />;
+  }
+
   return (
-    <div className={`product-art product-art--${product.artwork} product-art--${variant}`} aria-hidden="true">
-      <span className="art-index">SOFTISH / PRODUCT NOTE</span>
-      <span className="art-shape art-shape--one" />
-      <span className="art-shape art-shape--two" />
-      <span className="art-shape art-shape--three" />
-      <span className="art-mark">{mark}</span>
-      <span className="art-caption">{product.category.toUpperCase()}</span>
+    <div className={`product-art product-art--${product.type} product-art--${variant}`} role="img" aria-label={`Publisher artwork has not been supplied for ${product.name}.`}>
+      <img src={storeMark} alt="" loading="lazy" />
+      <div className="product-art__caption">
+        <span>{product.type === "game" ? "Game listing" : "Software listing"}</span>
+        <strong>{product.category}</strong>
+        <small>Publisher artwork not supplied</small>
+      </div>
     </div>
   );
 }
