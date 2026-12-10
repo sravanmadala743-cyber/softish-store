@@ -44,10 +44,10 @@ Keep `verify_jwt = true`. Supabase provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
 
 Email/password signup, login, verification callbacks, password reset and password update are implemented with Supabase Auth. Review the Auth email-confirmation setting, configure a production SMTP sender and verify that confirmation and reset email templates use the requested redirect URLs before release.
 
-The custom-domain cutover is pending DNS and GitHub Pages verification. The source configuration now targets these Supabase Auth URLs, but the hosted Supabase dashboard has not been updated because the connected Supabase tools do not expose Auth URL configuration. In **Authentication → URL Configuration**, set:
+The custom domain is live. The owner reports the Auth redirects and OAuth provider settings now work on it. The source configuration lists the intended values below; this workspace cannot independently read the hosted Auth URL allow list because its Supabase CLI has no access token.
 
 - **Site URL:** `https://softish.store/`
-- Add these URLs to the redirect allow list. Keep the legacy entries until sign-in on the new domain has been verified:
+- Add these URLs to the redirect allow list. Keep the legacy entries during the transition, then remove them after legacy-link sign-in is no longer needed:
 
 - `https://softish.store/auth/callback`
 - `https://softish.store/auth/reset`
@@ -61,7 +61,7 @@ Configure the Google and GitHub provider callbacks as the Supabase callback URL 
 - **Google:** in Google Cloud, add `https://softish.store` under **Authorized JavaScript origins** (keep `http://localhost:5173` for development). The authorized redirect URI remains the Supabase callback URL; the domain change does not change it. The app callback URL above is Supabase's post-login destination.
 - **GitHub:** in GitHub Developer Settings, update the OAuth App's **Homepage URL** to `https://softish.store`. Its authorization callback remains the Supabase callback URL.
 
-The Auth callback URL configuration can also be applied with `supabase config push` from an authenticated Supabase CLI session; the required target values are in `supabase/config.toml`. The CLI session on the development workspace is not authenticated, so the dashboard is the available manual route here.
+The Auth URL values are also recorded in `supabase/config.toml` for future configuration pushes.
 
 The app shows a provider-specific configuration error if Google or GitHub is disabled. Do not place provider secrets in the frontend or repository.
 

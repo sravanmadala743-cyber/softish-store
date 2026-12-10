@@ -13,20 +13,13 @@ The storefront is a Vite static site. GitHub Actions builds the React app and pu
    - `VITE_SUPABASE_STORAGE_TUS_URL` — optional override for a self-hosted or custom Storage endpoint.
 5. Push to `main` or run **Build and deploy Softish Store** from the Actions tab.
 
-The production address is `https://softish.store/` after the repository Pages domain and registrar DNS are configured. Until then, the legacy Pages URL remains supported.
+The production address is `https://softish.store/`. The repository Pages setting now uses `softish.store`; GitHub reports the domain verified, HTTPS enforced, and its certificate approved. The legacy Pages URL remains supported by the runtime base-path detection.
 
-## Custom domain cutover
+## Custom domain status
 
-The source and build are prepared for `softish.store`, but GitHub Pages and registrar DNS still need to be connected. This repository publishes with a custom GitHub Actions workflow, so set the custom domain in **Repository → Settings → Pages**; a `CNAME` file does not configure a custom Actions deployment.
+The apex A records point to GitHub Pages and the domain is verified. The `www` DNS alias is present, but GitHub's current certificate covers only `softish.store`; use the apex URL until HTTPS for `www.softish.store` is available. This repository publishes with a custom GitHub Actions workflow, so the repository's Pages setting controls the domain; a `CNAME` file does not configure a custom Actions deployment.
 
-1. In GitHub profile **Settings → Pages**, add `softish.store` as a verified domain and copy the TXT challenge GitHub provides.
-2. At the domain registrar, add that TXT record. Keep it after verification to prevent another GitHub account from claiming the domain.
-3. In the repository's **Settings → Pages**, set custom domain to `softish.store`.
-4. At the registrar, point the apex (`@`) to GitHub Pages with these A records: `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, and `185.199.111.153`. Add the GitHub Pages AAAA records if the registrar supports IPv6: `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, and `2606:50c0:8003::153`.
-5. Optionally create `www` as a CNAME to `sravanmadala743-cyber.github.io` (without `/softish-store`). Remove conflicting parking/default A or AAAA records.
-6. Wait for DNS and GitHub's HTTPS certificate, then enable **Enforce HTTPS** in **Settings → Pages**.
-
-GitHub recommends verifying domain ownership before attaching the domain to the repository. DNS changes can take time to propagate. Do not remove the legacy Pages URL from Supabase's redirect allow list until the new domain sign-in flow has been checked.
+GitHub recommends verifying domain ownership before attaching a future custom domain. Its apex DNS targets are `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, and `185.199.111.153`; optional IPv6 targets are `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, and `2606:50c0:8003::153`. The optional `www` CNAME should point to `sravanmadala743-cyber.github.io` without the repository path.
 
 ## Local build
 
@@ -40,6 +33,6 @@ npm run build
 npm run dev
 ```
 
-For a local production preview, use `npm run preview`. To check the repository-prefix build locally, set `GITHUB_ACTIONS=true` before `npm run build`, then serve the generated `dist` directory beneath `/softish-store/`.
+For a local production preview, use `npm run preview`. Relative asset URLs and runtime base-path detection support both the custom domain root and the legacy `/softish-store/` project path.
 
 The workflow uses repository variables because the Supabase URL and publishable key are public browser configuration. Supabase service-role credentials belong only to Supabase-managed Edge Function secrets and must never be committed or passed to Vite.
