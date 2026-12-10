@@ -7,6 +7,7 @@ import { AuthProvider } from "./state/AuthProvider";
 import { useAuth } from "./state/authContext";
 import { ProductProvider } from "./state/ProductProvider";
 import { WishlistProvider } from "./state/WishlistProvider";
+import { getAppBasename } from "./lib/navigation";
 
 const AccountPage = lazy(() => import("./pages/AccountPage").then((module) => ({ default: module.AccountPage })));
 const AuthCallbackPage = lazy(() => import("./pages/AuthPage").then((module) => ({ default: module.AuthCallbackPage })));
@@ -69,5 +70,5 @@ function AppRoutes() {
 }
 
 export default function App() {
-  return <BrowserRouter basename={import.meta.env.BASE_URL}><AuthProvider><AppRoutes /></AuthProvider></BrowserRouter>;
+  return <BrowserRouter basename={getAppBasename()}><AuthProvider><AppRoutes /></AuthProvider></BrowserRouter>;
 }

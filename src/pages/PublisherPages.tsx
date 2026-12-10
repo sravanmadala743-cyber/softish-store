@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../state/authContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { supabase, supabaseUrl } from "../lib/supabase";
+import { getAppPath } from "../lib/navigation";
 import { gameGenres, softwareCategories, type ProductType } from "../data/products";
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
@@ -383,7 +384,7 @@ export function PublisherSubmissionPage() {
       setProgress(submitResult?.status === "approved"
         ? "Private scans passed. Your listing is now live; installer files remain private."
         : "Submission received. Private scans are running; clean listings publish automatically.");
-      window.location.assign(`${import.meta.env.BASE_URL}publisher?submitted=1`);
+      window.location.assign(getAppPath("publisher?submitted=1"));
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   }

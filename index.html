@@ -2,10 +2,20 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="%BASE_URL%softish-store-mark.png" />
+    <script>
+      const legacyPagesHost = window.location.hostname === "sravanmadala743-cyber.github.io"
+        && window.location.pathname.startsWith("/softish-store");
+      const appBase = document.createElement("base");
+      appBase.href = legacyPagesHost ? "/softish-store/" : "/";
+      document.head.prepend(appBase);
+    </script>
+    <link rel="canonical" href="https://softish.store/" />
+    <link rel="icon" type="image/png" href="./softish-store-mark.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f7f7f5" />
     <meta name="description" content="Softish Store — an independent marketplace for PC games and useful software." />
+    <meta property="og:url" content="https://softish.store/" />
+    <meta property="og:site_name" content="Softish Store" />
     <title>Softish Store — Everything digital. One destination.</title>
   </head>
   <body>

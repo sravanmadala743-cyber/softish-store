@@ -1,5 +1,16 @@
 ﻿project_id = "nxkbvlifcveobynwviin"
 
+[auth]
+site_url = "https://softish.store/"
+additional_redirect_urls = [
+  "https://softish.store/auth/callback",
+  "https://softish.store/auth/reset",
+  "https://sravanmadala743-cyber.github.io/softish-store/auth/callback",
+  "https://sravanmadala743-cyber.github.io/softish-store/auth/reset",
+  "http://localhost:5173/auth/callback",
+  "http://localhost:5173/auth/reset",
+]
+
 [api]
 enabled = true
 schemas = ["public", "graphql_public"]

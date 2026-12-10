@@ -2,7 +2,7 @@
 
 The frontend uses one Supabase project for Auth, Postgres, Storage, and Edge Functions. The connected project URL is `https://nxkbvlifcveobynwviin.supabase.co` (project ref `nxkbvlifcveobynwviin`). The browser uses the project's publishable key only.
 
-Live configuration checked on 2026-12-09: email/password signup is enabled and email confirmation is required. Google and GitHub OAuth are enabled; Azure (Microsoft) is disabled and is not offered by the app. The app checks public Auth provider settings before starting OAuth. The current database schema and private bucket are deployed to this project. The ClamAV migration and updated Edge Functions require deployment before automatic publication is active.
+Live configuration checked on 2026-12-09: email/password signup is enabled and email confirmation is required. Google and GitHub OAuth are enabled; Azure (Microsoft) is disabled and is not offered by the app. The app checks public Auth provider settings before starting OAuth. The database migration and scanning Edge Functions are deployed. The external ClamAV service is not configured yet, so submission uploads remain fail-closed until its URL and token are added as Supabase Function Secrets.
 
 ## Database and private storage
 
@@ -44,20 +44,24 @@ Keep `verify_jwt = true`. Supabase provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
 
 Email/password signup, login, verification callbacks, password reset and password update are implemented with Supabase Auth. Review the Auth email-confirmation setting, configure a production SMTP sender and verify that confirmation and reset email templates use the requested redirect URLs before release.
 
-The production Auth URL configuration was verified on 2026-12-09. The **Site URL** is `https://sravanmadala743-cyber.github.io/softish-store/`, with the production callback and reset routes and their Vite development equivalents in the redirect allow list:
+The custom-domain cutover is pending DNS and GitHub Pages verification. The source configuration now targets these Supabase Auth URLs, but the hosted Supabase dashboard has not been updated because the connected Supabase tools do not expose Auth URL configuration. In **Authentication → URL Configuration**, set:
 
-- **Site URL:** `https://sravanmadala743-cyber.github.io/softish-store/`
-- Add these exact URLs to the redirect allow list:
+- **Site URL:** `https://softish.store/`
+- Add these URLs to the redirect allow list. Keep the legacy entries until sign-in on the new domain has been verified:
 
-- `https://sravanmadala743-cyber.github.io/softish-store/auth/callback`
-- `https://sravanmadala743-cyber.github.io/softish-store/auth/reset`
+- `https://softish.store/auth/callback`
+- `https://softish.store/auth/reset`
+- `https://sravanmadala743-cyber.github.io/softish-store/auth/callback` (temporary transition)
+- `https://sravanmadala743-cyber.github.io/softish-store/auth/reset` (temporary transition)
 - `http://localhost:5173/auth/callback`
 - `http://localhost:5173/auth/reset`
 
 Configure the Google and GitHub provider callbacks as the Supabase callback URL shown on the provider settings page (normally `https://nxkbvlifcveobynwviin.supabase.co/auth/v1/callback`). The app callback above is the post-auth redirect URL and must be allow-listed separately.
 
-- **Google:** create a Web OAuth client in Google Cloud, authorize the Pages origin and `http://localhost:5173`, then add the Supabase callback URL as an authorized redirect URI. Enter the client ID and secret in Supabase.
-- **GitHub:** create an OAuth App, set its authorization callback to the Supabase callback URL, then enter its client ID and secret in Supabase.
+- **Google:** in Google Cloud, add `https://softish.store` under **Authorized JavaScript origins** (keep `http://localhost:5173` for development). The authorized redirect URI remains the Supabase callback URL; the domain change does not change it. The app callback URL above is Supabase's post-login destination.
+- **GitHub:** in GitHub Developer Settings, update the OAuth App's **Homepage URL** to `https://softish.store`. Its authorization callback remains the Supabase callback URL.
+
+The Auth callback URL configuration can also be applied with `supabase config push` from an authenticated Supabase CLI session; the required target values are in `supabase/config.toml`. The CLI session on the development workspace is not authenticated, so the dashboard is the available manual route here.
 
 The app shows a provider-specific configuration error if Google or GitHub is disabled. Do not place provider secrets in the frontend or repository.
 

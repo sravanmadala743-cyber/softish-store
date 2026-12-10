@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
-  base: process.env.GITHUB_ACTIONS === 'true' ? '/softish-store/' : '/',
+  // Keep both the custom root domain and the legacy GitHub project URL working.
+  base: './',
   plugins: [react()],
 })

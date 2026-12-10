@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { getAppPath } from "./navigation";
 
 const env = import.meta.env;
 export const supabaseUrl = env.VITE_SUPABASE_URL?.trim() ?? "";
@@ -33,6 +34,5 @@ export async function requireEnabledOAuthProvider(provider: OAuthProvider) {
 }
 
 export function getAuthCallbackUrl(path = "auth/callback") {
-  const base = import.meta.env.BASE_URL.endsWith("/") ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
-  return `${window.location.origin}${base}${path.replace(/^\//, "")}`;
+  return new URL(getAppPath(path), window.location.origin).toString();
 }
