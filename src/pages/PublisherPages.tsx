@@ -28,6 +28,7 @@ type Submission = {
   product_name: string; product_type: ProductType; category: string; short_description: string;
   description: string; version: string; operating_systems: string[]; license: string;
   license_type: string; official_website: string | null; status: SubmissionStatus;
+  pricing_status: "unlisted" | "free" | "paid"; price_amount_minor: number | null;
   rejection_reason: string | null; created_at: string; updated_at: string;
 };
 type ArtworkKind = "banner" | "icon" | "screenshot";
@@ -94,7 +95,7 @@ async function functionErrorMessage(error: unknown) {
 async function requestSubmissionRecords(userId: string): Promise<SubmissionRecords> {
   if (!supabase) throw new Error("Supabase is not configured.");
   const { data, error } = await supabase.from("product_submissions")
-    .select("id,owner_id,publisher_name,contact_email,product_name,product_type,category,short_description,description,version,operating_systems,license,license_type,official_website,status,rejection_reason,created_at,updated_at")
+    .select("id,owner_id,publisher_name,contact_email,product_name,product_type,category,short_description,description,version,operating_systems,license,license_type,official_website,status,pricing_status,price_amount_minor,rejection_reason,created_at,updated_at")
     .eq("owner_id", userId).order("created_at", { ascending: false });
   if (error) throw error;
   const submissions = (data ?? []) as Submission[];
@@ -112,7 +113,7 @@ async function requestModerationRecords(userId: string): Promise<ModerationRecor
   if (roleError) return { authorized: false, submissions: [], files: [], logs: [], error: roleError.message };
   if (role?.role !== "admin") return { authorized: false, submissions: [], files: [], logs: [], error: "" };
   const { data, error: queryError } = await client.from("product_submissions")
-    .select("id,owner_id,publisher_name,contact_email,product_name,product_type,category,short_description,description,version,operating_systems,license,license_type,official_website,status,rejection_reason,created_at,updated_at")
+    .select("id,owner_id,publisher_name,contact_email,product_name,product_type,category,short_description,description,version,operating_systems,license,license_type,official_website,status,pricing_status,price_amount_minor,rejection_reason,created_at,updated_at")
     .order("created_at", { ascending: false }).limit(100);
   if (queryError) return { authorized: true, submissions: [], files: [], logs: [], error: queryError.message };
   const submissions = (data ?? []) as Submission[];
@@ -219,6 +220,8 @@ export function PublisherSubmissionPage() {
   const [systems, setSystems] = useState<string[]>([]);
   const [license, setLicense] = useState("");
   const [licenseType, setLicenseType] = useState("unknown");
+  const [pricingStatus, setPricingStatus] = useState<"free" | "paid" | "unlisted">("free");
+  const [priceAmount, setPriceAmount] = useState("");
   const [officialWebsite, setOfficialWebsite] = useState("");
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [privateScanConsentConfirmed, setPrivateScanConsentConfirmed] = useState(false);
@@ -249,6 +252,8 @@ export function PublisherSubmissionPage() {
       setName(data.product_name); setType(data.product_type); setCategory(data.category);
       setShortDescription(data.short_description); setDescription(data.description); setVersion(data.version);
       setSystems(data.operating_systems ?? []); setLicense(data.license); setLicenseType(data.license_type);
+      setPricingStatus(data.pricing_status === "paid" || data.pricing_status === "unlisted" ? data.pricing_status : "free");
+      setPriceAmount(data.price_amount_minor ? String(data.price_amount_minor / 100) : "");
       setOfficialWebsite(data.official_website ?? "");
       const { data: files, error: fileError } = await supabase.from("submission_files")
         .select("id,submission_id,original_filename,storage_path,byte_size,content_type,sha256,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
@@ -339,6 +344,8 @@ export function PublisherSubmissionPage() {
       if (!supabase || !user) throw new Error("Supabase authentication is required to submit software.");
       if (!rightsConfirmed) throw new Error("Confirm that you have rights to distribute these files before submitting.");
       if (!privateScanConsentConfirmed) throw new Error("Accept private malware scanning before submitting files.");
+      const priceAmountMinor = pricingStatus === "paid" ? Math.round(Number(priceAmount) * 100) : null;
+      if (pricingStatus === "paid" && (!Number.isSafeInteger(priceAmountMinor) || priceAmountMinor === null || priceAmountMinor < 100 || priceAmountMinor > 100000000)) throw new Error("Set a paid price between ₹1 and ₹1,000,000, with up to two decimal places.");
       if (![...existingFiles.map((item) => item.file_kind), ...queue.map((item) => item.kind)].includes("distribution")) throw new Error("Select at least one distribution file to submit. Product images are optional.");
       if (!systems.length) throw new Error("Choose at least one supported operating system.");
       let idForUpload = submissionId;
@@ -352,6 +359,7 @@ export function PublisherSubmissionPage() {
           product_name: name.trim(), product_type: type, category, short_description: shortDescription.trim(),
           description: description.trim(), version: version.trim(), operating_systems: systems,
           license: license.trim(), license_type: licenseType,
+          pricing_status: pricingStatus, price_amount_minor: priceAmountMinor, pricing_currency: "INR",
           official_website: officialWebsite.trim() || null, status: "draft", rights_confirmed: false,
         }).select("id").single();
         if (createError) throw createError;
@@ -377,7 +385,7 @@ export function PublisherSubmissionPage() {
       const { data: submitResult, error: submitError } = await supabase.functions.invoke("submit-submission", {
         body: {
           submissionId: idForUpload, rightsConfirmed, privateScanConsentConfirmed,
-          metadata: { publisherName, contactEmail, name, type, category, shortDescription, description, version, operatingSystems: systems, license, licenseType, officialWebsite },
+          metadata: { publisherName, contactEmail, name, type, category, shortDescription, description, version, operatingSystems: systems, license, licenseType, officialWebsite, pricingStatus, priceAmountMinor },
         },
       });
       if (submitError) throw new Error(await functionErrorMessage(submitError));
@@ -420,7 +428,16 @@ export function PublisherSubmissionPage() {
           <section className="form-section"><span className="form-section__index">01 / Publisher</span><h2>Who is submitting?</h2><div className="form-grid"><label>Publisher name<input required maxLength={120} value={publisherName} onChange={(event) => setPublisherName(event.target.value)} autoComplete="organization" /></label><label>Contact email<input required type="email" maxLength={254} value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} autoComplete="email" /></label></div></section>
           <section className="form-section"><span className="form-section__index">02 / Product</span><h2>About the product</h2><div className="form-grid"><label>Product type<select value={type} onChange={(event) => handleTypeChange(event.target.value as ProductType)}><option value="software">Software</option><option value="game">Game</option></select></label><label>Category<select required value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((option) => <option key={option} value={option}>{option}</option>)}</select></label><label className="form-grid__full">Product name<input required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label><label className="form-grid__full">Short description <small>{shortDescription.length}/240</small><textarea required minLength={20} maxLength={240} rows={3} value={shortDescription} onChange={(event) => setShortDescription(event.target.value)} /></label><label className="form-grid__full">Detailed description<textarea required minLength={40} maxLength={8000} rows={6} value={description} onChange={(event) => setDescription(event.target.value)} /></label><label>Version<input required maxLength={80} placeholder="For example: 1.0.0" value={version} onChange={(event) => setVersion(event.target.value)} /></label><label>License category<select value={licenseType} onChange={(event) => setLicenseType(event.target.value)}>{LICENSE_OPTIONS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><label>License name<input required maxLength={160} placeholder="For example: MIT License" value={license} onChange={(event) => setLicense(event.target.value)} /></label><label>Official website <small>Optional</small><input type="url" placeholder="https://" value={officialWebsite} onChange={(event) => setOfficialWebsite(event.target.value)} /></label></div><fieldset className="os-fieldset"><legend>Supported operating systems</legend>{OPERATING_SYSTEMS.map((system) => <label key={system}><input type="checkbox" checked={systems.includes(system)} onChange={(event) => setSystems((current) => event.target.checked ? [...current, system] : current.filter((item) => item !== system))} />{system}</label>)}</fieldset></section>
           <section className="form-section">
-            <span className="form-section__index">03 / Files and artwork</span>
+            <span className="form-section__index">03 / Pricing</span>
+            <h2>How will customers get it?</h2>
+            <div className="form-grid">
+              <label>Product availability<select value={pricingStatus} onChange={(event) => setPricingStatus(event.target.value as "free" | "paid" | "unlisted")}><option value="free">Free</option><option value="paid">Paid · INR</option><option value="unlisted">Listing only · no checkout</option></select></label>
+              {pricingStatus === "paid" && <label>Price (INR)<input type="number" min="1" max="1000000" step="0.01" required value={priceAmount} onChange={(event) => setPriceAmount(event.target.value)} placeholder="499.00" /><small>A verified Cashfree seller connection is required. The full listed amount is assigned to the publisher; Softish commission is ₹0.</small></label>}
+            </div>
+            {pricingStatus === "paid" && <p className="form-section__help">Payment settlement and processing fees follow Cashfree’s contract and settlement cycle. Paid checkout stays unavailable until the seller and Softish accounts are approved and configured.</p>}
+          </section>
+          <section className="form-section">
+            <span className="form-section__index">04 / Files and artwork</span>
             <h2>Prepare your listing</h2>
             <p className="form-section__help">A distribution file is required. Add a banner, product icon, and up to eight screenshots to make your approved listing easier to recognize.</p>
             <label className="file-picker">
@@ -468,7 +485,7 @@ export function PublisherSubmissionPage() {
               </div>)}
               <div className="upload-total"><span>Total upload size</span><strong>{readableSize(totalSize)} / 200 MiB</strong></div>
             </div>}
-          </section>          <section className="form-section form-section--declaration"><span className="form-section__index">04 / Rights and scanning</span><h2>Distribution declaration</h2><label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} required /><span>{RIGHTS_TEXT}</span></label><label className="rights-check"><input type="checkbox" checked={privateScanConsentConfirmed} onChange={(event) => setPrivateScanConsentConfirmed(event.target.checked)} required /><span>I consent to private ClamAV screening of these files by Softish. Clean results can publish this listing automatically.</span></label><p className="rights-text">You are responsible for distribution rights and accurate product information. Malware and unauthorized copyrighted software are prohibited. Clean installer files remain private and are not offered for download.</p></section>
+          </section>          <section className="form-section form-section--declaration"><span className="form-section__index">05 / Rights and scanning</span><h2>Distribution declaration</h2><label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} required /><span>{RIGHTS_TEXT}</span></label><label className="rights-check"><input type="checkbox" checked={privateScanConsentConfirmed} onChange={(event) => setPrivateScanConsentConfirmed(event.target.checked)} required /><span>I consent to private ClamAV screening of these files by Softish. Clean results can publish this listing automatically.</span></label><p className="rights-text">You are responsible for distribution rights and accurate product information. Malware and unauthorized copyrighted software are prohibited. Clean installer files remain private and are not offered for download.</p></section>
           {error && <p className="form-alert form-alert--error" role="alert">{error}</p>}{progress && <p className="form-alert form-alert--success" role="status">{progress}</p>}
           <div className="publisher-form__actions"><button className="button button--primary" disabled={busy || loadingDraft}>{busy ? <><LoaderCircle className="spin" size={16} /> Uploading and scanning…</> : submissionId ? "Resume upload and submit" : "Upload and submit"}<ArrowRight size={16} /></button><Link className="text-link" to="/publisher">Leave without saving <ArrowUpRight size={15} /></Link></div>
         </form>
@@ -484,6 +501,12 @@ function SubmissionEditor({ submission, onSaved }: { submission: Submission; onS
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!supabase) return;
     const form = new FormData(event.currentTarget);
+    const pricingStatus = String(form.get("pricing_status"));
+    const priceText = String(form.get("price_amount"));
+    const priceAmountMinor = pricingStatus === "paid" ? Math.round(Number(priceText) * 100) : null;
+    if (!["unlisted", "free", "paid"].includes(pricingStatus) || (pricingStatus === "paid" && (!Number.isSafeInteger(priceAmountMinor) || priceAmountMinor === null || priceAmountMinor < 100 || priceAmountMinor > 100000000))) {
+      setError("Choose a valid price from ₹1 to ₹1,000,000 for a paid listing."); return;
+    }
     setBusy(true); setError("");
     const { error: updateError } = await supabase.from("product_submissions").update({
       publisher_name: String(form.get("publisher_name")).trim(), contact_email: String(form.get("contact_email")).trim(),
@@ -491,11 +514,12 @@ function SubmissionEditor({ submission, onSaved }: { submission: Submission; onS
       short_description: String(form.get("short_description")).trim(), description: String(form.get("description")).trim(),
       version: String(form.get("version")).trim(), license: String(form.get("license")).trim(),
       official_website: String(form.get("official_website")).trim() || null,
+      pricing_status: pricingStatus, price_amount_minor: priceAmountMinor, pricing_currency: "INR",
     }).eq("id", submission.id);
     if (updateError) setError(updateError.message); else onSaved();
     setBusy(false);
   }
-  return <details className="submission-edit"><summary>Edit draft metadata <ChevronDown size={15} /></summary><form className="publisher-form publisher-form--compact" onSubmit={(event) => void save(event)}><div className="form-grid"><label>Publisher<input name="publisher_name" required defaultValue={submission.publisher_name} /></label><label>Contact email<input name="contact_email" required type="email" defaultValue={submission.contact_email} /></label><label>Product name<input name="product_name" required defaultValue={submission.product_name} /></label><label>Category<input name="category" required defaultValue={submission.category} /></label><label className="form-grid__full">Short description<textarea name="short_description" required minLength={20} maxLength={240} defaultValue={submission.short_description} /></label><label className="form-grid__full">Detailed description<textarea name="description" required minLength={40} maxLength={8000} rows={4} defaultValue={submission.description} /></label><label>Version<input name="version" required defaultValue={submission.version} /></label><label>License<input name="license" required defaultValue={submission.license} /></label><label className="form-grid__full">Official website<input name="official_website" type="url" defaultValue={submission.official_website ?? ""} /></label></div>{error && <p className="form-alert form-alert--error">{error}</p>}<button className="button button--primary" disabled={busy}>{busy ? "Saving…" : "Save metadata"}</button></form></details>;
+  return <details className="submission-edit"><summary>Edit draft metadata <ChevronDown size={15} /></summary><form className="publisher-form publisher-form--compact" onSubmit={(event) => void save(event)}><div className="form-grid"><label>Publisher<input name="publisher_name" required defaultValue={submission.publisher_name} /></label><label>Contact email<input name="contact_email" required type="email" defaultValue={submission.contact_email} /></label><label>Product name<input name="product_name" required defaultValue={submission.product_name} /></label><label>Category<input name="category" required defaultValue={submission.category} /></label><label className="form-grid__full">Short description<textarea name="short_description" required minLength={20} maxLength={240} defaultValue={submission.short_description} /></label><label className="form-grid__full">Detailed description<textarea name="description" required minLength={40} maxLength={8000} rows={4} defaultValue={submission.description} /></label><label>Version<input name="version" required defaultValue={submission.version} /></label><label>License<input name="license" required defaultValue={submission.license} /></label><label>Availability<select name="pricing_status" defaultValue={submission.pricing_status}><option value="free">Free</option><option value="paid">Paid · INR</option><option value="unlisted">Listing only</option></select></label><label>Price (INR)<input name="price_amount" type="number" min="1" max="1000000" step="0.01" defaultValue={submission.price_amount_minor ? String(submission.price_amount_minor / 100) : ""} /></label><label className="form-grid__full">Official website<input name="official_website" type="url" defaultValue={submission.official_website ?? ""} /></label></div>{error && <p className="form-alert form-alert--error">{error}</p>}<button className="button button--primary" disabled={busy}>{busy ? "Saving…" : "Save metadata"}</button></form></details>;
 }
 
 export function PublisherDashboardPage() {
@@ -509,7 +533,7 @@ export function PublisherDashboardPage() {
     if (invokeError) setError(invokeError.message); else await refresh();
     setBusyId("");
   }
-  return <main className="dashboard-page page-frame"><div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Publisher workspace</span><h1>Your submissions</h1><p>Track review progress and update unpublished drafts.</p></div><Link className="button button--primary" to="/publish"><Plus size={16} /> New submission</Link></div>
+  return <main className="dashboard-page page-frame"><div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Publisher workspace</span><h1>Your submissions</h1><p>Track review progress and update unpublished drafts.</p></div><div className="publisher-dashboard-actions"><Link className="button button--outline" to="/publisher/payments">Payments and sales</Link><Link className="button button--primary" to="/publish"><Plus size={16} /> New submission</Link></div></div>
     {error && <p className="form-alert form-alert--error">{error}</p>}
     {loading ? <div className="loading-state"><LoaderCircle className="spin" /> Loading your submissions…</div> : submissions.length === 0 ? <div className="publisher-empty"><span className="eyebrow">A clear page</span><h2>Your first submission starts here.</h2><p>Submit a legitimate game or software product for private screening. Clean listings publish automatically.</p><Link className="button button--primary" to="/publish">Publish your software <ArrowRight size={16} /></Link></div> : <div className="submission-list">{submissions.map((submission) => {
       const attachedFiles = files.filter((file) => file.submission_id === submission.id);

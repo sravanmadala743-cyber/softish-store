@@ -25,6 +25,20 @@ Deno.serve(async (request) => {
     if (requiredText.some((key) => typeof metadata[key] !== "string" || !metadata[key].trim())) return json({ error: "Complete all required publisher and product fields." }, 400);
     if (!String(metadata.contactEmail).includes("@")) return json({ error: "Enter a valid publisher contact email." }, 400);
     if (metadata.type !== "game" && metadata.type !== "software") return json({ error: "Choose a valid product type." }, 400);
+    const pricingStatus = metadata.pricingStatus;
+    const priceAmountMinor = metadata.priceAmountMinor;
+    if (!(["free", "paid", "unlisted"] as unknown[]).includes(pricingStatus)) return json({ error: "Choose a valid product price." }, 400);
+    if (pricingStatus === "paid" && (!Number.isSafeInteger(priceAmountMinor) || Number(priceAmountMinor) < 100 || Number(priceAmountMinor) > 100000000)) {
+      return json({ error: "Paid listings must have a price from ₹1 to ₹1,000,000." }, 400);
+    }
+    if (pricingStatus !== "paid" && priceAmountMinor !== null) return json({ error: "Only paid listings can include a price." }, 400);
+    if (pricingStatus === "paid") {
+      const { data: paymentConnection, error: connectionError } = await context.admin.from("publisher_payment_connections")
+        .select("status,provider_status").eq("user_id", context.user.id).maybeSingle();
+      if (connectionError || paymentConnection?.status !== "connected" || paymentConnection.provider_status !== "ACTIVE") {
+        return json({ error: "Connect and verify your Cashfree seller settlement account before submitting a paid product. Free products remain available." }, 409);
+      }
+    }
     const categories = metadata.type === "game"
       ? ["Action", "Adventure", "RPG", "Strategy", "Simulation", "Racing", "Horror", "Indie", "Other"]
       : ["Development", "Video editing", "Image editing", "3D and animation", "Productivity", "Audio", "Utilities", "Security", "Other"];
@@ -49,6 +63,9 @@ Deno.serve(async (request) => {
       license: String(metadata.license ?? "").trim(),
       license_type: metadata.licenseType,
       official_website: String(metadata.officialWebsite ?? "").trim() || null,
+      pricing_status: pricingStatus,
+      price_amount_minor: pricingStatus === "paid" ? Number(priceAmountMinor) : null,
+      pricing_currency: "INR",
       status: "pending_review", rights_confirmed: true, rejection_reason: null,
     }).eq("id", submissionId).eq("owner_id", context.user.id);
     if (error) return json({ error: error.message }, 400);

@@ -81,5 +81,9 @@ export function validateUploadedBanner(fileName: string, bytes: Uint8Array) {
 }
 
 export function safeOriginalFilename(name: string) {
-  return name.length > 0 && name.length <= 240 && !/[\\/\u0000-\u001f]/.test(name) && !name.startsWith(".");
+  return name.length > 0 && name.length <= 240 && !/[\\/]/.test(name) &&
+    !Array.from(name).some((character) => {
+      const codePoint = character.codePointAt(0) ?? 0;
+      return codePoint < 0x20 || codePoint === 0x7f;
+    }) && !name.startsWith(".");
 }

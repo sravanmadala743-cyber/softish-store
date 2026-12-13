@@ -21,6 +21,10 @@ const HomePage = lazy(() => import("./pages/HomePage").then((module) => ({ defau
 const InfoPage = lazy(() => import("./pages/InfoPage").then((module) => ({ default: module.InfoPage })));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage").then((module) => ({ default: module.NotFoundPage })));
 const ProductPage = lazy(() => import("./pages/ProductPage").then((module) => ({ default: module.ProductPage })));
+const PublisherPaymentsPage = lazy(() => import("./pages/PaymentPages").then((module) => ({ default: module.PublisherPaymentsPage })));
+const PurchasesPage = lazy(() => import("./pages/PaymentPages").then((module) => ({ default: module.PurchasesPage })));
+const PaymentReturnPage = lazy(() => import("./pages/PaymentPages").then((module) => ({ default: module.PaymentReturnPage })));
+const AdminPaymentsPage = lazy(() => import("./pages/PaymentPages").then((module) => ({ default: module.AdminPaymentsPage })));
 const WishlistPage = lazy(() => import("./pages/WishlistPage").then((module) => ({ default: module.WishlistPage })));
 
 function RequireAuth() {
@@ -60,9 +64,13 @@ function AppRoutes() {
       <Route path="/search" element={<CatalogPage mode="all" />} />
       <Route path="/wishlist" element={<WishlistPage />} />
       <Route path="/product/:slug" element={<ProductPage />} />
+      <Route path="/payment/return" element={<PaymentReturnPage />} />
+      <Route path="/purchases" element={<PurchasesPage />} />
       <Route path="/publish" element={<PublisherSubmissionPage />} />
       <Route path="/publisher" element={<PublisherDashboardPage />} />
+      <Route path="/publisher/payments" element={<PublisherPaymentsPage />} />
       <Route path="/admin" element={<AdminModerationPage />} />
+      <Route path="/admin/payments" element={<AdminPaymentsPage />} />
       <Route path="/account" element={<AccountPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Route></Route>

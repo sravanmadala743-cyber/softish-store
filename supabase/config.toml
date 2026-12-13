@@ -35,3 +35,33 @@ verify_jwt = true
 [functions.moderate-submission]
 verify_jwt = true
 
+[functions.cashfree-connect-vendor]
+verify_jwt = true
+
+[functions.cashfree-refresh-vendor]
+verify_jwt = true
+
+[functions.cashfree-disable-vendor]
+verify_jwt = true
+
+[functions.cashfree-create-checkout]
+verify_jwt = true
+
+[functions.cashfree-order-status]
+verify_jwt = true
+
+[functions.download-purchased-product]
+verify_jwt = true
+
+[functions.cashfree-webhook]
+verify_jwt = false
+
+[functions.cashfree-public-status]
+verify_jwt = false
+
+[functions.request-payment-refund]
+verify_jwt = true
+
+[functions.cashfree-process-refund]
+verify_jwt = true
+

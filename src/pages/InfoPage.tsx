@@ -40,7 +40,7 @@ const contentByPath: Record<string, InfoContent> = {
     intro: "This is a pre-release operational summary, not finalized terms of service. It needs legal review and an accountable publisher contact before public release.",
     sections: [
       { title: "Submissions and screening", paragraphs: ["A publisher must confirm that they own or have permission to distribute every submitted file and associated intellectual property. Publishers are responsible for accurate product details, license information and distribution rights.", "Malware and unauthorized copyrighted software are prohibited. A submission becomes a listing only after automated ClamAV screening and product checks pass. Authorized administrators can reject submissions, suspend listings or remove them from the catalogue."] },
-      { title: "Files and product listings", paragraphs: ["Uploaded files are stored privately. Files remain quarantined if a scanner is unavailable, a scan is incomplete or a threat is detected. This release does not provide public installer hosting, checkout, refunds or customer entitlements.", "Product names, licenses, software, artwork and trademarks belong to their respective owners. An approved listing does not imply a partnership or endorsement."] },
+      { title: "Files and product listings", paragraphs: ["Uploaded files are stored privately. Files remain quarantined if a scanner is unavailable, a scan is incomplete or a threat is detected. A product download is available only after the required file scan and, for paid products, a verified payment entitlement.", "Product names, licenses, software, artwork and trademarks belong to their respective owners. An approved listing does not imply a partnership or endorsement."] },
     ],
   },
 };

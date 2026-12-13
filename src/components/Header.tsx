@@ -1,4 +1,4 @@
-import { ChevronDown, Heart, LayoutDashboard, LogOut, Menu, Search, UploadCloud, UserRound, X } from "lucide-react";
+import { ChevronDown, Heart, LayoutDashboard, LogOut, Menu, Search, UploadCloud, UserRound, X, ReceiptText, CreditCard } from "lucide-react";
 import { useState, type FormEvent, type MouseEvent } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { gameGenres, softwareCategories } from "../data/products";
@@ -82,7 +82,9 @@ export function Header() {
             <summary aria-label="Account menu"><UserRound size={18} /><span>Account</span><ChevronDown size={13} aria-hidden="true" /></summary>
             <div className="account-menu-panel">
               <Link to="/account"><UserRound size={16} />Your account</Link>
+              <Link to="/purchases"><ReceiptText size={16} />Purchases</Link>
               <Link to="/publisher"><LayoutDashboard size={16} />Publisher dashboard</Link>
+              <Link to="/publisher/payments"><CreditCard size={16} />Payments and sales</Link>
               <Link to="/publish"><UploadCloud size={16} />Publish your software</Link>
               <button type="button" onClick={submitSignOut}><LogOut size={16} />Sign out</button>
             </div>
