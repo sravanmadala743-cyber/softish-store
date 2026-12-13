@@ -33,6 +33,7 @@ end;
 $$;
 
 revoke all on function public.guard_unscanned_upload_confirmation() from public, anon, authenticated, service_role;
+drop trigger if exists product_submissions_guard_unscanned_upload_confirmation on public.product_submissions;
 create trigger product_submissions_guard_unscanned_upload_confirmation
   before update of unscanned_upload_confirmed_at on public.product_submissions
   for each row execute function public.guard_unscanned_upload_confirmation();
@@ -69,6 +70,8 @@ end;
 $$;
 
 revoke all on function public.guard_submission_file_backend_writes() from public, anon, authenticated, service_role;
+drop trigger if exists submission_files_guard_backend_insert on public.submission_files;
+drop trigger if exists submission_files_guard_backend_scan_fields on public.submission_files;
 create trigger submission_files_guard_backend_insert
   before insert on public.submission_files
   for each row execute function public.guard_submission_file_backend_writes();
