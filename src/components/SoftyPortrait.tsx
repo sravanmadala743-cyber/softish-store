@@ -1,4 +1,4 @@
-import softyImage from "../assets/softy.jpg";
+import softyImage from "../assets/softy.png";
 
 export function SoftyPortrait({ alt, className, loading = "lazy" }: {
   alt: string;
