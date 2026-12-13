@@ -20,10 +20,15 @@ Deno.serve(async (request) => {
     }
     const { data: files, error: filesError } = await context.admin.from("submission_files")
       .select("id,storage_path,original_filename,byte_size,malware_scan_status,safety_status")
-      .eq("submission_id", product.submission_id).eq("file_kind", "distribution")
-      .eq("malware_scan_status", "clean").eq("safety_status", "scanned");
-    if (filesError || !files?.length) return json({ error: "No verified download files are available." }, 404);
-    if (files.some(() => !canGrantDownload({ productStatus: product.status, pricingStatus: product.pricing_status, entitlement: hasEntitlement, malwareScanStatus: "clean", safetyStatus: "scanned" }))) {
+      .eq("submission_id", product.submission_id).eq("file_kind", "distribution");
+    if (filesError || !files?.length) return json({ error: "No authorized download files are available." }, 404);
+    if (files.some((file) => !canGrantDownload({
+      productStatus: product.status,
+      pricingStatus: product.pricing_status,
+      entitlement: hasEntitlement,
+      malwareScanStatus: file.malware_scan_status,
+      safetyStatus: file.safety_status,
+    }))) {
       return json({ error: "Download access is not authorized." }, 403);
     }
     const downloads = [];

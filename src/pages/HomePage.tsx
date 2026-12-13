@@ -100,7 +100,7 @@ export function HomePage() {
             <Link className="button button--primary" to="/discover">Explore the store <ArrowRight size={17} /></Link>
             <Link className="button button--quiet" to="/publish">Publish your software <ArrowUpRight size={16} /></Link>
           </div>
-          <p className="hero-note">Public listings appear after automated file screening and product checks.</p>
+          <p className="hero-note">Public listings appear after server-side file format and product checks.</p>
         </div>
         <div className="game-banner-panel" aria-label="Discover games on Softish">
           <div className="game-banner-panel__heading"><span>Game discovery</span><Link to="/games">All games <ArrowUpRight size={14} /></Link></div>

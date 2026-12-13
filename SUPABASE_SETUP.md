@@ -2,17 +2,17 @@
 
 The frontend uses one Supabase project for Auth, Postgres, Storage, and Edge Functions. The connected project URL is `https://nxkbvlifcveobynwviin.supabase.co` (project ref `nxkbvlifcveobynwviin`). The browser uses the project's publishable key only.
 
-Live configuration checked on 2026-12-09: email/password signup is enabled and email confirmation is required. Google and GitHub OAuth are enabled; Azure (Microsoft) is disabled and is not offered by the app. The app checks public Auth provider settings before starting OAuth. The database migration and scanning Edge Functions are deployed. The external ClamAV service is not configured yet, so submission uploads remain fail-closed until its URL and token are added as Supabase Function Secrets.
+Live configuration checked on 2026-12-09: email/password signup is enabled and email confirmation is required. Google and GitHub OAuth are enabled; Azure (Microsoft) is disabled and is not offered by the app. The app checks public Auth provider settings before starting OAuth. Publisher uploads use server-side validation; there is no malware-scanning service or scanner secret requirement.
 
 ## Database and private storage
 
 The marketplace migrations are in `supabase/migrations/`. They create `profiles`, `publisher_profiles`, `admin_roles`, `product_submissions`, `submission_files`, `products`, `wishlist`, and `moderation_logs`, enable RLS on each public table, create the private `submission-quarantine` bucket, and define private object policies. `submission_files.file_kind` distinguishes distribution files, banners, product icons and screenshots.
 
-Distribution files stay in the private bucket with a 50 MiB per-object and 200 MiB per-submission limit. Optional images accept PNG, JPEG or WebP: one banner (8 MiB maximum), one product icon (2 MiB maximum), and up to eight screenshots (8 MiB each); they count toward the submission total. The Edge Function verifies file signatures and calculates SHA-256; the browser MIME type is not trusted. All files remain private until ClamAV returns a clean verdict. The database then publishes listing metadata and promotes artwork automatically. Manual approval actions are disabled. Installer binaries remain in private quarantine and are not downloadable from Softish.
+Distribution files stay in the private bucket with a 50 MiB per-object and 200 MiB per-submission limit. Optional images accept PNG, JPEG or WebP: one banner (8 MiB maximum), one product icon (2 MiB maximum), and up to eight screenshots (8 MiB each); they count toward the submission total. The Edge Function checks file signatures, sizes and SHA-256; the browser MIME type is not trusted. Softish does not scan uploaded files for malware. After the publisher confirms the disclosure and product checks pass, the database publishes listing metadata and the server promotes validated artwork. Installer binaries remain private and are delivered only through the authorized download function.
 
-The `private` schema is deliberately not exposed through the Data API. Its `is_softish_admin()` helper is called from RLS policies. Moderation and automatic publication RPCs run as `SECURITY INVOKER` and are executable only by `service_role`; the administrator Edge Function checks the authenticated database role and accepts rejection, suspension, or removal only. Ordinary users cannot write admin roles, moderation logs, product rows, scan results, or submission statuses.
+The `private` schema is deliberately not exposed through the Data API. Its `is_softish_admin()` helper is called from RLS policies. Automatic publication RPCs run as `SECURITY INVOKER` and are executable only by `service_role`; the administrator Edge Function checks the authenticated database role and accepts rejection, suspension, or removal only. Ordinary users cannot write admin roles, moderation logs, product rows, file validation states, or submission statuses.
 
-Configure the external ClamAV container and the required Supabase secrets by following [scanner/README.md](./scanner/README.md). Until the HTTPS scanner endpoint and token pass the readiness check, uploads fail closed and submissions cannot auto-publish.
+File validation checks supported extensions, content signatures, file size, SHA-256, ownership and required product metadata. These checks do not detect malware. The database retains old scanner columns and results for historical audit records, but new file rows are stored as `not_configured` / `unverified`, and scanner functions cannot change those fields.
 
 ## Browser environment
 
@@ -38,7 +38,7 @@ supabase functions deploy withdraw-submission --project-ref nxkbvlifcveobynwviin
 supabase functions deploy moderate-submission --project-ref nxkbvlifcveobynwviin
 ```
 
-Keep `verify_jwt = true`. Supabase provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to functions; the service-role key must remain server-side. If redeploying manually, deploy the shared files under `_shared/` with the selected function.
+Keep `verify_jwt = true`. The old `scan-submission-file` route is a disabled compatibility endpoint that returns `410 Gone`; the publisher UI no longer calls it. Supabase provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to functions; the service-role key must remain server-side. If redeploying manually, deploy the shared files under `_shared/` with the selected function.
 
 ## Email and OAuth providers
 

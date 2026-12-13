@@ -46,7 +46,7 @@ export function ProductPage() {
     setDownloadBusy(false);
     if (downloadError) { setDownloadError(downloadError.message); return; }
     const url = data?.downloads?.[0]?.url as string | undefined;
-    if (url) window.location.assign(url); else setDownloadError("A verified download is not available.");
+    if (url) window.location.assign(url); else setDownloadError("An authorized download is not available.");
   }
 
   return (
@@ -94,7 +94,7 @@ export function ProductPage() {
             <div><dt>Added</dt><dd><time dateTime={product.dateAdded}>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(product.dateAdded))}</time></dd></div>
           </dl>
           {product.officialWebsite && <a className="official-site-link" href={product.officialWebsite} target="_blank" rel="noreferrer">Visit publisher website <ArrowUpRight size={16} /></a>}
-          <p className="detail-caveat">Details are supplied by the publisher and reviewed before listing. Approval does not imply a partnership or endorsement.</p>
+          <p className="detail-caveat">Details and file format are checked against Softish’s listing requirements. Publishers remain responsible for their products and distribution rights; Softish does not malware-scan submitted files.</p>
         </aside>
       </div>
     </main>

@@ -1,7 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { clientsFor, isResponse, json } from "../_shared/http.ts";
 import { safeOriginalFilename, validateUploadedImage, validateUploadedFile } from "../_shared/file-validation.ts";
-import { processPrivateScan } from "../_shared/process-private-scan.ts";
 
 Deno.serve(async (request) => {
   const context = await clientsFor(request);
@@ -19,9 +18,9 @@ Deno.serve(async (request) => {
     if (!path.startsWith(`${context.user.id}/${submissionId}/`) || path.length > 500) return json({ error: "The storage path does not belong to this account and submission." }, 403);
 
     const { data: submission, error: submissionError } = await context.admin.from("product_submissions")
-      .select("id,owner_id,status,private_scan_consent_at").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
+      .select("id,owner_id,status,unscanned_upload_confirmed_at").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
     if (submissionError || !submission || !["draft", "uploading", "rejected"].includes(submission.status)) return json({ error: "This submission cannot accept files." }, 403);
-    if (!submission.private_scan_consent_at) return json({ error: "Accept private malware scanning before uploading files." }, 400);
+    if (!submission.unscanned_upload_confirmed_at) return json({ error: "Confirm the unscanned-file disclosure before uploading." }, 400);
     const { data: existingFiles, error: totalError } = await context.admin.from("submission_files")
       .select("byte_size,file_kind").eq("submission_id", submissionId);
     if (totalError) return json({ error: totalError.message }, 400);
@@ -45,16 +44,13 @@ Deno.serve(async (request) => {
       byte_size: verified.byteSize,
       content_type: verified.contentType,
       sha256: verified.sha256,
-      safety_status: "quarantined",
-      malware_scan_status: "pending",
+      safety_status: "unverified",
+      malware_scan_status: "not_configured",
     }).select("id,original_filename,byte_size,content_type,sha256,safety_status,malware_scan_status").single();
     if (insertError) {
       await context.admin.storage.from("submission-quarantine").remove([path]);
       return json({ error: insertError.message }, 409);
     }
-    EdgeRuntime.waitUntil(processPrivateScan(context.admin, file.id, context.user.id).catch((scanError) => {
-      console.error("Private ClamAV scan task failed", scanError instanceof Error ? scanError.message : "unknown error");
-    }));
     return json({ file });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "File validation failed." }, 400);

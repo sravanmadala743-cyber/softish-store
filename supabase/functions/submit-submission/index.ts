@@ -1,7 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { clientsFor, isResponse, json } from "../_shared/http.ts";
-import { processPrivateScan } from "../_shared/process-private-scan.ts";
-import { publishScannedSubmission } from "../_shared/publish-scanned-submission.ts";
+import { publishUnscannedSubmission } from "../_shared/publish-unscanned-submission.ts";
 
 function normalizeGumroadProductUrl(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -20,19 +19,24 @@ Deno.serve(async (request) => {
   const context = await clientsFor(request);
   if (isResponse(context)) return context;
   try {
-    const { submissionId, rightsConfirmed, gumroadRightsConfirmed, metadata } = await request.json();
+    const { submissionId, rightsConfirmed, gumroadRightsConfirmed, unscannedUploadConfirmed, metadata } = await request.json();
     if (rightsConfirmed !== true) return json({ error: "Confirm distribution rights before submitting." }, 400);
+    if (unscannedUploadConfirmed !== true) return json({ error: "Confirm that Softish does not scan uploaded files for malware." }, 400);
     const { data: submission, error: readError } = await context.admin.from("product_submissions")
-      .select("id,owner_id,status,private_scan_consent_at").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
+      .select("id,owner_id,status,unscanned_upload_confirmed_at").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
     if (readError || !submission) return json({ error: "Submission not found." }, 404);
     if (!["draft", "uploading", "rejected"].includes(submission.status)) return json({ error: "This submission is not available for review submission." }, 409);
-    if (!submission.private_scan_consent_at) return json({ error: "Accept private malware scanning before submitting." }, 400);
+    if (!submission.unscanned_upload_confirmed_at) return json({ error: "Confirm the unscanned-file disclosure before submitting." }, 400);
     const { data: files, error: filesError } = await context.admin.from("submission_files")
       .select("id,file_kind,malware_scan_status,safety_status").eq("submission_id", submissionId);
     if (filesError || !(files ?? []).some((file) => file.file_kind === "distribution")) return json({ error: "Upload at least one distribution file first." }, 400);
     if ((files ?? []).some((file) => file.malware_scan_status === "infected" || file.malware_scan_status === "error")) {
-      return json({ error: "A submitted file did not pass ClamAV checks. Remove or replace the file before submitting again." }, 409);
+      return json({ error: "A legacy scan record prevents this file from being published. Remove it and upload a fresh copy." }, 409);
     }
+    if ((files ?? []).some((file) => !(
+      (file.malware_scan_status === "not_configured" && file.safety_status === "unverified")
+      || (file.malware_scan_status === "clean" && file.safety_status === "scanned")
+    ))) return json({ error: "One or more files are in an incomplete legacy state. Remove them and upload fresh copies." }, 409);
     if (!metadata || typeof metadata !== "object") return json({ error: "Product metadata is required." }, 400);
     const requiredText = ["publisherName", "contactEmail", "name", "category", "shortDescription", "description", "version", "license"];
     if (requiredText.some((key) => typeof metadata[key] !== "string" || !metadata[key].trim())) return json({ error: "Complete all required publisher and product fields." }, 400);
@@ -77,17 +81,13 @@ Deno.serve(async (request) => {
       status: "pending_review", rights_confirmed: true, rejection_reason: null,
     }).eq("id", submissionId).eq("owner_id", context.user.id);
     if (error) return json({ error: error.message }, 400);
-    const scanComplete = (files ?? []).every((file) => file.malware_scan_status === "clean" && file.safety_status === "scanned");
-    if (!scanComplete) {
-      for (const file of files ?? []) {
-        EdgeRuntime.waitUntil(processPrivateScan(context.admin, file.id, context.user.id).catch((scanError) => {
-          console.error("Private ClamAV scan task failed", scanError instanceof Error ? scanError.message : "unknown error");
-        }));
-      }
-      return json({ status: "pending_review", scanStatus: "pending" });
+    try {
+      const published = await publishUnscannedSubmission(context.admin, submissionId);
+      return json({ status: published.status, productId: published.productId });
+    } catch (publishError) {
+      await context.admin.from("product_submissions").update({ status: "uploading" }).eq("id", submissionId).eq("owner_id", context.user.id);
+      throw publishError;
     }
-    const published = await publishScannedSubmission(context.admin, submissionId);
-    return json({ status: published.status, productId: published.productId });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "Submission could not be sent." }, 400);
   }
