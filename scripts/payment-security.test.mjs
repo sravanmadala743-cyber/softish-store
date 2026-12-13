@@ -21,6 +21,9 @@ test("the public payment status keeps Cashfree seller onboarding and checkout di
   assert.match(source, /vendorOnboardingEnabled:\s*false/);
   assert.match(source, /checkoutEnabled:\s*false/);
   assert.match(source, /sellerOwnedConnectionSupported:\s*false/);
+  assert.match(source, /paymentDataRegion:\s*"ap-northeast-1"/);
+  assert.match(source, /indiaDataResidencyCompatible:\s*false/);
+  assert.match(source, /Cashfree Information to be stored and processed in India/);
   assert.match(source, /Cashfree Partner Platform OAuth/);
 });
 
@@ -30,7 +33,10 @@ test("publisher payment setup explains the documented OAuth path and current app
   assert.match(ui, /Partner Platform OAuth/);
   assert.match(ui, /existing Cashfree merchants/);
   assert.match(ui, /paid listing submission stay disabled/);
+  assert.match(ui, /India data residency/);
+  assert.match(ui, /ap-northeast-1/);
   assert.match(setup, /Partner API Key, OAuth Client ID and OAuth Client Secret/);
+  assert.match(setup, /Tokyo \(`ap-northeast-1`\)/);
   assert.match(setup, /Do not use the retired Easy Split webhook/);
   assert.match(setup, /No seller-owned Cashfree connection, test payment/);
 });

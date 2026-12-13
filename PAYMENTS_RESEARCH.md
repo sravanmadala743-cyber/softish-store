@@ -12,6 +12,12 @@ There is a material terms question: Cashfree's public Partner Terms define Quali
 
 Cashfree must also approve Softish's third-party marketplace and legitimate downloadable game/software business category. The public docs identify payment methods and mechanics but do not guarantee marketplace/category underwriting, direct seller settlements for Softish, account access or production approval. Do not implement around these unknowns.
 
+## Data residency blocker
+
+Cashfree's [Partner Terms, clause 13.12](https://www.cashfree.com/partner-tnc/) require Cashfree Information to be stored and processed on servers in India and prohibit transfer/access outside India without prior written Cashfree approval. Supabase confirms the connected project `nxkbvlifcveobynwviin` is in Tokyo (`ap-northeast-1`). Therefore this project is not cleared to store or process Cashfree seller OAuth tokens, payment requests, transaction/webhook payloads or other Cashfree Information. Payment endpoints remain disabled and no seller-owned Cashfree payment integration is active.
+
+Before proceeding, obtain Cashfree's written approval for the exact cross-border data path, or isolate Cashfree Information and processing in an India-hosted service. Supabase says project regions cannot be changed in place; moving the existing project requires a new project and migration. A Mumbai Supabase project uses `ap-south-1`, but region pinning of only an Edge Function would not move the existing Tokyo database or Storage. Moving the whole Softish backend also affects Auth, files, functions, secrets and production configuration. No new project or migration has been started. See [Supabase regions](https://supabase.com/docs/guides/platform/regions), [project region migration](https://supabase.com/kb/troubleshooting/change-project-region-eWJo5Z) and [regional function invocation](https://supabase.com/docs/guides/functions/regional-invocation).
+
 ## Model comparison
 
 | Model | What official materials establish | Assessment for Softish |
@@ -31,6 +37,7 @@ Before activation, Cashfree must confirm in writing that:
 5. Cashfree supplies/approves the exact OAuth authorization/token/refresh/status/unlink API contract, partner keys, webhook registration and signature scheme.
 6. Payment API/webhook events include verifiable seller identity, Softish order reference, amount/currency and a captured/success state; API retrieval confirms final status.
 7. UPI/card eligibility, seller fees, settlements, refunds, reserves, KYC and partner obligations for this model.
+8. The exact hosting, storage, backup, logging, operational access and cross-border access design allowed for Cashfree Information, including whether Cashfree will approve the current Tokyo project or require India-only infrastructure.
 
 ## Implementation state
 
@@ -38,13 +45,15 @@ Before activation, Cashfree must confirm in writing that:
 - No seller credential collection or payment-token storage is implemented.
 - New paid listing submissions are blocked in the UI, submission function and paid-product DB trigger. Free/listing-only entries remain available.
 - Existing payment/order/refund/entitlement records are preserved; no financial data was deleted or rewritten.
-- Publisher Payment Setup explains the conditional OAuth route, and a detailed seller guide links official Cashfree docs while making the current limitation clear.
+- Publisher Payment Setup explains the conditional OAuth route, the Tokyo project data-residency block, and a detailed seller guide links official Cashfree and Supabase region guidance.
 - No webhook URL is provided to sellers until Cashfree partner configuration exists.
 - No Cashfree seller connection, sandbox order, webhook verification, refund or download entitlement flow has been tested. The project does not claim payments work.
 
 ## Safe next step
 
 Cashfree must first onboard Softish as a software partner and answer the account eligibility, marketplace, digital goods and direct settlement questions above. Only then should server-side token custody, OAuth callbacks, seller payment connections, payment creation and webhook verification be implemented and tested with Cashfree's exact partner API contract. Existing records must remain untouched while that work is added.
+
+The implementation also needs a Cashfree-approved data location. Do not store Cashfree Information in the existing Tokyo project unless Cashfree gives prior written approval. If a new India-hosted payment service/project is selected, map every flow (including Auth linkage, database, Storage, function execution, logs, backups and staff access) before enabling the OAuth path. Any Supabase project creation/migration is a separate production operation and may incur additional charges.
 
 ## Official sources
 
@@ -54,3 +63,6 @@ Cashfree must first onboard Softish as a software partner and answer the account
 - [Cashfree merchant terms](https://www.cashfree.com/tnc)
 - [Cashfree Partner Terms](https://www.cashfree.com/partner-tnc/)
 - [Cashfree Payment Gateway overview](https://www.cashfree.com/docs/payments/overview)
+- [Supabase regions and data residency](https://supabase.com/docs/guides/platform/regions)
+- [Supabase project region migration](https://supabase.com/kb/troubleshooting/change-project-region-eWJo5Z)
+- [Supabase regional Edge Function invocations](https://supabase.com/docs/guides/functions/regional-invocation)
