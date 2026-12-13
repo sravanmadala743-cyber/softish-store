@@ -56,7 +56,6 @@ jobs:
           if [[ "$VITE_ADSENSE_CLIENT" =~ ^ca-pub-[0-9]{16}$ ]]; then
             printf 'google.com, %s, DIRECT, f08c47fec0942fa0\n' "${VITE_ADSENSE_CLIENT#ca-}" > dist/ads.txt
           fi
-          cp dist/index.html dist/404.html
           touch dist/.nojekyll
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

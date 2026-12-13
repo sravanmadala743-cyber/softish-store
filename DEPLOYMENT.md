@@ -1,6 +1,6 @@
 # GitHub Pages deployment
 
-The storefront is a Vite static site. GitHub Actions builds the React app and publishes `dist/`. The built assets use relative paths; runtime routing supports both the legacy `https://sravanmadala743-cyber.github.io/softish-store/` URL and the new canonical domain `https://softish.store/`. The workflow copies `index.html` to `404.html` so direct route refreshes load the SPA.
+The storefront is a Vite static site. GitHub Actions builds the React app and publishes `dist/`. The built assets use relative paths; runtime routing supports both the legacy `https://sravanmadala743-cyber.github.io/softish-store/` URL and the new canonical domain `https://softish.store/`. The custom `public/404.html` fallback redirects deep links into the app shell and restores the original path before React Router starts.
 
 ## Repository setup
 

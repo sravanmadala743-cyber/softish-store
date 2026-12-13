@@ -37,6 +37,7 @@ npm run preview
 - `supabase/functions/adsense-report/` — administrator-only, read-only AdSense reporting proxy; Google OAuth credentials remain in Supabase function secrets.
 - `src/pages/WhyAdsPage.tsx` and `src/pages/WhoIsSoftyPage.tsx` — public mascot-led information pages; Softy's story is discovered through store search.
 - `src/lib/advertising.ts` and `src/components/AdSlot.tsx` — approval-gated, lazy AdSense placements limited to the storefront, catalog and product routes.
+- `public/404.html` — GitHub Pages fallback that restores deep links before the React app starts.
 - `supabase/functions/cashfree-*` — retired Cashfree payment entry points kept as disabled compatibility routes; historical records remain preserved.
 - `src/lib/externalCheckout.ts` — strict HTTPS Gumroad product URL validation for seller-managed external checkout links.
 - `supabase/migrations/20261213190100_enable_external_gumroad_checkout.sql` — seller product-link fields and database constraints; does not create payment orders or entitlements.

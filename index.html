@@ -8,6 +8,10 @@
       const appBase = document.createElement("base");
       appBase.href = legacyPagesHost ? "/softish-store/" : "/";
       document.head.prepend(appBase);
+      const requestedRoute = new URLSearchParams(window.location.search).get("__softish_route");
+      if (requestedRoute && requestedRoute.startsWith("/") && !requestedRoute.startsWith("//")) {
+        window.history.replaceState(null, "", requestedRoute);
+      }
     </script>
     <link rel="canonical" href="https://softish.store/" />
     <link rel="icon" type="image/png" href="./softish-store-mark.png" />
