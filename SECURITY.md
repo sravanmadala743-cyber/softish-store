@@ -13,4 +13,4 @@
 
 ## Not yet provided
 
-This storefront does not offer payment, purchase entitlements, malware-free assurances, public installer downloads, a launcher, or a production support process. Configure the private scanner endpoint, production email delivery, retention and deletion policies, and legal terms before accepting public submissions at scale.
+Softish does not process payments or create paid purchase entitlements. Paid listings link to publisher-managed Gumroad product pages; Gumroad owns checkout, payment confirmation and delivery. Softish receives no Gumroad webhook or sale record and cannot verify what Gumroad delivered. The private binary screened by Softish is not linked to or verified against the file hosted on Gumroad. This store does not claim a product is malware-free. Configure the private scanner endpoint, production email delivery, retention and deletion policies, and legal terms before accepting public submissions at scale.

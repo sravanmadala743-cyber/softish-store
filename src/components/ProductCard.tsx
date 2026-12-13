@@ -7,6 +7,7 @@ import { ProductArtwork } from "./ProductArtwork";
 function priceText(product: Product) {
   if (product.price.kind === "free") return "Free";
   if (product.price.kind === "paid") {
+    if (product.price.amount === null) return "Paid · price at Gumroad";
     return new Intl.NumberFormat(undefined, { style: "currency", currency: product.price.currency }).format(product.price.amount);
   }
   return "Price not listed";

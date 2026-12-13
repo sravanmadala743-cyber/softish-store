@@ -1,9 +1,9 @@
 export type ProductType = "game" | "software";
 export type LicenseType = "open-source" | "freeware" | "free-commercial" | "paid-commercial" | "unknown";
-export type DistributionType = "official-external" | "listing-only" | "softish-hosted";
+export type DistributionType = "official-external" | "listing-only" | "softish-hosted" | "external-checkout";
 export type ProductPrice =
   | { kind: "free" }
-  | { kind: "paid"; amount: number; currency: string }
+  | { kind: "paid"; amount: number | null; currency: string }
   | { kind: "not-listed" };
 
 export interface Product {
@@ -23,6 +23,7 @@ export interface Product {
   price: ProductPrice;
   distributionType: DistributionType;
   officialWebsite: string | null;
+  externalCheckoutUrl: string | null;
   officialDownloadUrl: string | null;
   artwork: string;
   artworkUrl?: string | null;

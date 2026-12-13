@@ -6,6 +6,7 @@ import { useAuth } from "../state/authContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { supabase, supabaseUrl } from "../lib/supabase";
 import { getAppPath } from "../lib/navigation";
+import { normalizeGumroadProductUrl } from "../lib/externalCheckout";
 import { gameGenres, softwareCategories, type ProductType } from "../data/products";
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
@@ -21,13 +22,14 @@ const LICENSE_OPTIONS = [
   ["paid-commercial", "Paid commercial"], ["unknown", "Other / not confirmed"],
 ] as const;
 const RIGHTS_TEXT = "I confirm that I own or have permission to distribute all submitted files and associated intellectual property.";
+const GUMROAD_RIGHTS_TEXT = "I control this Gumroad product page, have permission to sell this product there, and uploaded the same customer release to that Gumroad page.";
 
 type SubmissionStatus = "draft" | "uploading" | "pending_review" | "under_review" | "approved" | "rejected" | "withdrawn";
 type Submission = {
   id: string; owner_id: string; publisher_name: string; contact_email: string;
   product_name: string; product_type: ProductType; category: string; short_description: string;
   description: string; version: string; operating_systems: string[]; license: string;
-  license_type: string; official_website: string | null; status: SubmissionStatus;
+  license_type: string; official_website: string | null; external_checkout_url: string | null; status: SubmissionStatus;
   pricing_status: "unlisted" | "free" | "paid"; price_amount_minor: number | null;
   rejection_reason: string | null; created_at: string; updated_at: string;
 };
@@ -95,7 +97,7 @@ async function functionErrorMessage(error: unknown) {
 async function requestSubmissionRecords(userId: string): Promise<SubmissionRecords> {
   if (!supabase) throw new Error("Supabase is not configured.");
   const { data, error } = await supabase.from("product_submissions")
-    .select("id,owner_id,publisher_name,contact_email,product_name,product_type,category,short_description,description,version,operating_systems,license,license_type,official_website,status,pricing_status,price_amount_minor,rejection_reason,created_at,updated_at")
+    .select("id,owner_id,publisher_name,contact_email,product_name,product_type,category,short_description,description,version,operating_systems,license,license_type,official_website,external_checkout_url,status,pricing_status,price_amount_minor,rejection_reason,created_at,updated_at")
     .eq("owner_id", userId).order("created_at", { ascending: false });
   if (error) throw error;
   const submissions = (data ?? []) as Submission[];
@@ -113,7 +115,7 @@ async function requestModerationRecords(userId: string): Promise<ModerationRecor
   if (roleError) return { authorized: false, submissions: [], files: [], logs: [], error: roleError.message };
   if (role?.role !== "admin") return { authorized: false, submissions: [], files: [], logs: [], error: "" };
   const { data, error: queryError } = await client.from("product_submissions")
-    .select("id,owner_id,publisher_name,contact_email,product_name,product_type,category,short_description,description,version,operating_systems,license,license_type,official_website,status,pricing_status,price_amount_minor,rejection_reason,created_at,updated_at")
+    .select("id,owner_id,publisher_name,contact_email,product_name,product_type,category,short_description,description,version,operating_systems,license,license_type,official_website,external_checkout_url,status,pricing_status,price_amount_minor,rejection_reason,created_at,updated_at")
     .order("created_at", { ascending: false }).limit(100);
   if (queryError) return { authorized: true, submissions: [], files: [], logs: [], error: queryError.message };
   const submissions = (data ?? []) as Submission[];
@@ -222,7 +224,9 @@ export function PublisherSubmissionPage() {
   const [licenseType, setLicenseType] = useState("unknown");
   const [pricingStatus, setPricingStatus] = useState<"free" | "paid" | "unlisted">("free");
   const [officialWebsite, setOfficialWebsite] = useState("");
+  const [externalCheckoutUrl, setExternalCheckoutUrl] = useState("");
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [gumroadRightsConfirmed, setGumroadRightsConfirmed] = useState(false);
   const [privateScanConsentConfirmed, setPrivateScanConsentConfirmed] = useState(false);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [existingFiles, setExistingFiles] = useState<SubmittedFile[]>([]);
@@ -253,6 +257,7 @@ export function PublisherSubmissionPage() {
       setSystems(data.operating_systems ?? []); setLicense(data.license); setLicenseType(data.license_type);
       setPricingStatus(data.pricing_status === "paid" || data.pricing_status === "unlisted" ? data.pricing_status : "free");
       setOfficialWebsite(data.official_website ?? "");
+      setExternalCheckoutUrl(data.external_checkout_url ?? "");
       const { data: files, error: fileError } = await supabase.from("submission_files")
         .select("id,submission_id,original_filename,storage_path,byte_size,content_type,sha256,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
         .eq("submission_id", draftId);
@@ -340,7 +345,9 @@ export function PublisherSubmissionPage() {
     event.preventDefault(); setBusy(true); setError(""); setProgress("");
     try {
       if (!supabase || !user) throw new Error("Supabase authentication is required to submit software.");
-      if (pricingStatus === "paid") throw new Error("Paid publishing is temporarily unavailable while Softish obtains an authorized seller-owned payment integration. Choose Free or Listing only for now.");
+      const checkoutUrl = pricingStatus === "paid" ? normalizeGumroadProductUrl(externalCheckoutUrl) : null;
+      if (pricingStatus === "paid" && !checkoutUrl) throw new Error("Add a valid HTTPS Gumroad product link to publish a paid listing.");
+      if (pricingStatus === "paid" && !gumroadRightsConfirmed) throw new Error("Confirm that you control the Gumroad page and have rights to sell this product there.");
       if (!rightsConfirmed) throw new Error("Confirm that you have rights to distribute these files before submitting.");
       if (!privateScanConsentConfirmed) throw new Error("Accept private malware scanning before submitting files.");
       const priceAmountMinor = null;
@@ -358,7 +365,7 @@ export function PublisherSubmissionPage() {
           description: description.trim(), version: version.trim(), operating_systems: systems,
           license: license.trim(), license_type: licenseType,
           pricing_status: pricingStatus, price_amount_minor: priceAmountMinor, pricing_currency: "INR",
-          official_website: officialWebsite.trim() || null, status: "draft", rights_confirmed: false,
+          external_checkout_url: checkoutUrl, official_website: officialWebsite.trim() || null, status: "draft", rights_confirmed: false,
         }).select("id").single();
         if (createError) throw createError;
         idForUpload = data.id;
@@ -382,8 +389,8 @@ export function PublisherSubmissionPage() {
       }
       const { data: submitResult, error: submitError } = await supabase.functions.invoke("submit-submission", {
         body: {
-          submissionId: idForUpload, rightsConfirmed, privateScanConsentConfirmed,
-          metadata: { publisherName, contactEmail, name, type, category, shortDescription, description, version, operatingSystems: systems, license, licenseType, officialWebsite, pricingStatus, priceAmountMinor },
+          submissionId: idForUpload, rightsConfirmed, gumroadRightsConfirmed, privateScanConsentConfirmed,
+          metadata: { publisherName, contactEmail, name, type, category, shortDescription, description, version, operatingSystems: systems, license, licenseType, officialWebsite, externalCheckoutUrl: checkoutUrl, pricingStatus, priceAmountMinor },
         },
       });
       if (submitError) throw new Error(await functionErrorMessage(submitError));
@@ -429,8 +436,11 @@ export function PublisherSubmissionPage() {
             <span className="form-section__index">03 / Pricing</span>
             <h2>How will customers get it?</h2>
             <div className="form-grid">
-              <label>Product availability<select value={pricingStatus} onChange={(event) => setPricingStatus(event.target.value as "free" | "paid" | "unlisted")}><option value="free">Free</option><option value="paid" disabled>Paid · unavailable</option><option value="unlisted">Listing only · no checkout</option></select></label>
-              {pricingStatus === "paid" && <p className="form-grid__full form-section__help">Paid publishing is unavailable until Cashfree authorizes a seller-owned Softish integration. <Link to="/publisher/payments">Read the Payment Setup status</Link>.</p>}
+              <label>Product availability<select value={pricingStatus} onChange={(event) => setPricingStatus(event.target.value as "free" | "paid" | "unlisted")}><option value="free">Free · Softish delivery</option><option value="paid">Paid · Gumroad checkout</option><option value="unlisted">Listing only · no checkout</option></select></label>
+              {pricingStatus === "paid" && <>
+                <label className="form-grid__full">Gumroad product page<input required type="url" inputMode="url" autoComplete="url" placeholder="https://yourname.gumroad.com/l/product" value={externalCheckoutUrl} onChange={(event) => setExternalCheckoutUrl(event.target.value)} aria-describedby="gumroad-checkout-help" /></label>
+                <p className="form-grid__full form-section__help" id="gumroad-checkout-help">Create your own Gumroad product and add its downloadable files there. Customers leave Softish to pay and download on Gumroad. Softish does not verify Gumroad sales, store a purchase history, or unlock this uploaded file. Gumroad controls the checkout price, payment methods, fees, eligibility and payouts. <Link to="/publisher/payments">Read the seller setup guide</Link>.</p>
+              </>}
             </div>
           </section>
           <section className="form-section">
@@ -482,7 +492,7 @@ export function PublisherSubmissionPage() {
               </div>)}
               <div className="upload-total"><span>Total upload size</span><strong>{readableSize(totalSize)} / 200 MiB</strong></div>
             </div>}
-          </section>          <section className="form-section form-section--declaration"><span className="form-section__index">05 / Rights and scanning</span><h2>Distribution declaration</h2><label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} required /><span>{RIGHTS_TEXT}</span></label><label className="rights-check"><input type="checkbox" checked={privateScanConsentConfirmed} onChange={(event) => setPrivateScanConsentConfirmed(event.target.checked)} required /><span>I consent to private ClamAV screening of these files by Softish. Clean results can publish this listing automatically.</span></label><p className="rights-text">You are responsible for distribution rights and accurate product information. Malware and unauthorized copyrighted software are prohibited. Clean installer files remain private and are not offered for download.</p></section>
+          </section>          <section className="form-section form-section--declaration"><span className="form-section__index">05 / Rights and scanning</span><h2>Distribution declaration</h2><label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} required /><span>{RIGHTS_TEXT}</span></label>{pricingStatus === "paid" && <label className="rights-check"><input type="checkbox" checked={gumroadRightsConfirmed} onChange={(event) => setGumroadRightsConfirmed(event.target.checked)} required /><span>{GUMROAD_RIGHTS_TEXT}</span></label>}<label className="rights-check"><input type="checkbox" checked={privateScanConsentConfirmed} onChange={(event) => setPrivateScanConsentConfirmed(event.target.checked)} required /><span>I consent to private ClamAV screening of these files by Softish. Clean results can publish this listing automatically.</span></label><p className="rights-text">You are responsible for distribution rights and accurate product information. Malware and unauthorized copyrighted software are prohibited. Clean installer files remain private and are not offered for download.</p></section>
           {error && <p className="form-alert form-alert--error" role="alert">{error}</p>}{progress && <p className="form-alert form-alert--success" role="status">{progress}</p>}
           <div className="publisher-form__actions"><button className="button button--primary" disabled={busy || loadingDraft}>{busy ? <><LoaderCircle className="spin" size={16} /> Uploading and scanning…</> : submissionId ? "Resume upload and submit" : "Upload and submit"}<ArrowRight size={16} /></button><Link className="text-link" to="/publisher">Leave without saving <ArrowUpRight size={15} /></Link></div>
         </form>
@@ -495,14 +505,14 @@ export function PublisherSubmissionPage() {
 function SubmissionEditor({ submission, onSaved }: { submission: Submission; onSaved: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [pricingStatus, setPricingStatus] = useState(submission.pricing_status);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!supabase) return;
     const form = new FormData(event.currentTarget);
     const pricingStatus = String(form.get("pricing_status"));
-    if (pricingStatus === "paid") { setError("Paid listings are unavailable until Softish has an authorized seller-owned payment integration. Change this draft to Free or Listing only."); return; }
-    if (!["unlisted", "free"].includes(pricingStatus)) {
-      setError("Choose Free or Listing only while paid checkout is unavailable."); return;
-    }
+    const externalCheckoutUrl = pricingStatus === "paid" ? normalizeGumroadProductUrl(String(form.get("external_checkout_url") ?? "")) : null;
+    if (pricingStatus === "paid" && !externalCheckoutUrl) { setError("Add a valid HTTPS Gumroad product page for paid listings."); return; }
+    if (!["unlisted", "free", "paid"].includes(pricingStatus)) { setError("Choose a valid product availability option."); return; }
     const priceAmountMinor = null;
     setBusy(true); setError("");
     const { error: updateError } = await supabase.from("product_submissions").update({
@@ -512,11 +522,12 @@ function SubmissionEditor({ submission, onSaved }: { submission: Submission; onS
       version: String(form.get("version")).trim(), license: String(form.get("license")).trim(),
       official_website: String(form.get("official_website")).trim() || null,
       pricing_status: pricingStatus, price_amount_minor: priceAmountMinor, pricing_currency: "INR",
+      external_checkout_url: externalCheckoutUrl,
     }).eq("id", submission.id);
     if (updateError) setError(updateError.message); else onSaved();
     setBusy(false);
   }
-  return <details className="submission-edit"><summary>Edit draft metadata <ChevronDown size={15} /></summary><form className="publisher-form publisher-form--compact" onSubmit={(event) => void save(event)}><div className="form-grid"><label>Publisher<input name="publisher_name" required defaultValue={submission.publisher_name} /></label><label>Contact email<input name="contact_email" required type="email" defaultValue={submission.contact_email} /></label><label>Product name<input name="product_name" required defaultValue={submission.product_name} /></label><label>Category<input name="category" required defaultValue={submission.category} /></label><label className="form-grid__full">Short description<textarea name="short_description" required minLength={20} maxLength={240} defaultValue={submission.short_description} /></label><label className="form-grid__full">Detailed description<textarea name="description" required minLength={40} maxLength={8000} rows={4} defaultValue={submission.description} /></label><label>Version<input name="version" required defaultValue={submission.version} /></label><label>License<input name="license" required defaultValue={submission.license} /></label><label>Availability<select name="pricing_status" defaultValue={submission.pricing_status}><option value="free">Free</option><option value="paid" disabled>Paid · unavailable</option><option value="unlisted">Listing only</option></select></label><label className="form-grid__full">Official website<input name="official_website" type="url" defaultValue={submission.official_website ?? ""} /></label></div>{error && <p className="form-alert form-alert--error">{error}</p>}<button className="button button--primary" disabled={busy}>{busy ? "Saving…" : "Save metadata"}</button></form></details>;
+  return <details className="submission-edit"><summary>Edit draft metadata <ChevronDown size={15} /></summary><form className="publisher-form publisher-form--compact" onSubmit={(event) => void save(event)}><div className="form-grid"><label>Publisher<input name="publisher_name" required defaultValue={submission.publisher_name} /></label><label>Contact email<input name="contact_email" required type="email" defaultValue={submission.contact_email} /></label><label>Product name<input name="product_name" required defaultValue={submission.product_name} /></label><label>Category<input name="category" required defaultValue={submission.category} /></label><label className="form-grid__full">Short description<textarea name="short_description" required minLength={20} maxLength={240} defaultValue={submission.short_description} /></label><label className="form-grid__full">Detailed description<textarea name="description" required minLength={40} maxLength={8000} rows={4} defaultValue={submission.description} /></label><label>Version<input name="version" required defaultValue={submission.version} /></label><label>License<input name="license" required defaultValue={submission.license} /></label><label>Availability<select name="pricing_status" value={pricingStatus} onChange={(event) => setPricingStatus(event.target.value as Submission["pricing_status"])}><option value="free">Free</option><option value="paid">Paid · Gumroad link</option><option value="unlisted">Listing only</option></select></label><label className="form-grid__full">Gumroad product page <small>{pricingStatus === "paid" ? "Required for paid listings" : "Optional"}</small><input name="external_checkout_url" type="url" defaultValue={submission.external_checkout_url ?? ""} placeholder="https://yourname.gumroad.com/l/product" /></label><label className="form-grid__full">Official website<input name="official_website" type="url" defaultValue={submission.official_website ?? ""} /></label></div>{error && <p className="form-alert form-alert--error">{error}</p>}<button className="button button--primary" disabled={busy}>{busy ? "Saving…" : "Save metadata"}</button></form></details>;
 }
 
 export function PublisherDashboardPage() {

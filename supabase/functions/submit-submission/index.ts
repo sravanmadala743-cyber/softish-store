@@ -3,11 +3,24 @@ import { clientsFor, isResponse, json } from "../_shared/http.ts";
 import { processPrivateScan } from "../_shared/process-private-scan.ts";
 import { publishScannedSubmission } from "../_shared/publish-scanned-submission.ts";
 
+function normalizeGumroadProductUrl(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    const allowedHost = url.hostname === "gumroad.com" || /^[a-z0-9-]+\.gumroad\.com$/i.test(url.hostname);
+    if (url.protocol !== "https:" || !allowedHost || url.username || url.password || url.port || url.search || url.hash) return null;
+    if (!/^\/l\/[a-z0-9_-]+\/?$/i.test(url.pathname)) return null;
+    return url.toString().replace(/\/$/, "");
+  } catch {
+    return null;
+  }
+}
+
 Deno.serve(async (request) => {
   const context = await clientsFor(request);
   if (isResponse(context)) return context;
   try {
-    const { submissionId, rightsConfirmed, metadata } = await request.json();
+    const { submissionId, rightsConfirmed, gumroadRightsConfirmed, metadata } = await request.json();
     if (rightsConfirmed !== true) return json({ error: "Confirm distribution rights before submitting." }, 400);
     const { data: submission, error: readError } = await context.admin.from("product_submissions")
       .select("id,owner_id,status,private_scan_consent_at").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
@@ -28,13 +41,11 @@ Deno.serve(async (request) => {
     const pricingStatus = metadata.pricingStatus;
     const priceAmountMinor = metadata.priceAmountMinor;
     if (!(["free", "paid", "unlisted"] as unknown[]).includes(pricingStatus)) return json({ error: "Choose a valid product price." }, 400);
-    if (pricingStatus === "paid" && (!Number.isSafeInteger(priceAmountMinor) || Number(priceAmountMinor) < 100 || Number(priceAmountMinor) > 100000000)) {
-      return json({ error: "Paid listings must have a price from ₹1 to ₹1,000,000." }, 400);
-    }
-    if (pricingStatus === "paid") {
-      return json({ error: "Paid publishing is disabled until Cashfree authorizes a seller-owned Softish integration. Free products remain available." }, 409);
-    }
-    if (pricingStatus !== "paid" && priceAmountMinor !== null) return json({ error: "Only paid listings can include a price." }, 400);
+    const externalCheckoutUrl = pricingStatus === "paid" ? normalizeGumroadProductUrl(metadata.externalCheckoutUrl) : null;
+    if (pricingStatus === "paid" && !externalCheckoutUrl) return json({ error: "Paid listings require a valid HTTPS Gumroad product page." }, 400);
+    if (pricingStatus === "paid" && gumroadRightsConfirmed !== true) return json({ error: "Confirm that you control the Gumroad page and have rights to sell this product there." }, 400);
+    if (priceAmountMinor !== null) return json({ error: "Softish does not store an external seller's checkout price. Gumroad displays the current total." }, 400);
+    if (pricingStatus !== "paid" && metadata.externalCheckoutUrl) return json({ error: "External checkout links are only accepted for paid listings." }, 400);
     const categories = metadata.type === "game"
       ? ["Action", "Adventure", "RPG", "Strategy", "Simulation", "Racing", "Horror", "Indie", "Other"]
       : ["Development", "Video editing", "Image editing", "3D and animation", "Productivity", "Audio", "Utilities", "Security", "Other"];
@@ -59,8 +70,9 @@ Deno.serve(async (request) => {
       license: String(metadata.license ?? "").trim(),
       license_type: metadata.licenseType,
       official_website: String(metadata.officialWebsite ?? "").trim() || null,
+      external_checkout_url: externalCheckoutUrl,
       pricing_status: pricingStatus,
-      price_amount_minor: pricingStatus === "paid" ? Number(priceAmountMinor) : null,
+      price_amount_minor: null,
       pricing_currency: "INR",
       status: "pending_review", rights_confirmed: true, rejection_reason: null,
     }).eq("id", submissionId).eq("owner_id", context.user.id);

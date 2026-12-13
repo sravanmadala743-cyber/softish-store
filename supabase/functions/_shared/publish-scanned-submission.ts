@@ -7,10 +7,13 @@ type ArtworkKind = "banner" | "icon" | "screenshot";
 
 export async function publishScannedSubmission(admin: SupabaseClient, submissionId: string) {
   const { data: submission, error: submissionError } = await admin.from("product_submissions")
-    .select("pricing_status").eq("id", submissionId).maybeSingle();
+    .select("pricing_status,external_checkout_url").eq("id", submissionId).maybeSingle();
   if (submissionError || !submission) throw new Error("Submission details could not be loaded.");
-  if (submission.pricing_status === "paid") {
-    throw new Error("Paid publishing is disabled until Softish has an authorized seller-owned payment integration. This submission remains private.");
+  if (submission.pricing_status === "paid" && (
+    typeof submission.external_checkout_url !== "string"
+    || !/^https:\/\/(?:[a-z0-9-]+\.)?gumroad\.com\/l\/[a-z0-9_-]+\/?$/i.test(submission.external_checkout_url)
+  )) {
+    throw new Error("Paid listings require a valid HTTPS Gumroad product page. This submission remains private.");
   }
   const { data: files, error: filesError } = await admin.from("submission_files")
     .select("storage_path,original_filename,sha256,file_kind,malware_scan_status,safety_status")

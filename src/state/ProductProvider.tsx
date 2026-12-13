@@ -6,7 +6,7 @@ import { ProductContext } from "./productContext";
 type ProductRow = {
   id: string; slug: string; name: string; developer: string; category: string;
   type: ProductType; genres: string[] | null; operating_systems: string[] | null;
-  license: string | null; license_type: LicenseType | null; official_website: string | null;
+  license: string | null; license_type: LicenseType | null; official_website: string | null; external_checkout_url: string | null;
   short_description: string; description: string; version: string | null;
   banner_path: string | null; icon_path: string | null; screenshot_paths: string[] | null;
   pricing_status: "unlisted" | "free" | "paid"; price_amount_minor: number | null; pricing_currency: string;
@@ -20,11 +20,11 @@ function fromRow(row: ProductRow): Product {
     genres: row.genres ?? [], operatingSystems: row.operating_systems ?? [],
     license: row.license ?? "Not provided", licenseType: row.license_type ?? "unknown",
     licenseUrl: null,
-    price: row.pricing_status === "paid" && row.price_amount_minor !== null
-      ? { kind: "paid", amount: row.price_amount_minor / 100, currency: row.pricing_currency }
+    price: row.pricing_status === "paid"
+      ? { kind: "paid", amount: row.price_amount_minor === null ? null : row.price_amount_minor / 100, currency: row.pricing_currency }
       : row.pricing_status === "free" ? { kind: "free" } : { kind: "not-listed" },
-    distributionType: row.pricing_status === "unlisted" ? "listing-only" : "softish-hosted",
-    officialWebsite: row.official_website, officialDownloadUrl: null, artwork: "listing",
+    distributionType: row.pricing_status === "unlisted" ? "listing-only" : row.pricing_status === "paid" ? "external-checkout" : "softish-hosted",
+    officialWebsite: row.official_website, externalCheckoutUrl: row.external_checkout_url, officialDownloadUrl: null, artwork: "listing",
     artworkUrl: row.banner_path && supabase
       ? supabase.storage.from("published-product-banners").getPublicUrl(row.banner_path).data.publicUrl
       : null,
@@ -42,7 +42,7 @@ function fromRow(row: ProductRow): Product {
 async function requestProducts(): Promise<Product[]> {
   if (!supabase) throw new Error("Supabase is not configured.");
   const { data, error } = await supabase.from("products")
-    .select("id,slug,name,developer,category,type,genres,operating_systems,license,license_type,official_website,short_description,description,version,banner_path,icon_path,screenshot_paths,pricing_status,price_amount_minor,pricing_currency,created_at,status")
+    .select("id,slug,name,developer,category,type,genres,operating_systems,license,license_type,official_website,external_checkout_url,short_description,description,version,banner_path,icon_path,screenshot_paths,pricing_status,price_amount_minor,pricing_currency,created_at,status")
     .eq("status", "active").order("created_at", { ascending: false });
   if (error) throw error;
   return ((data ?? []) as ProductRow[]).map(fromRow);

@@ -10,7 +10,9 @@ import { supabase } from "../lib/supabase";
 
 function priceLabel(product: Product) {
   if (product.price.kind === "free") return "Free";
-  if (product.price.kind === "paid") return new Intl.NumberFormat(undefined, { style: "currency", currency: product.price.currency }).format(product.price.amount);
+  if (product.price.kind === "paid") return product.price.amount === null
+    ? "Paid · price shown at checkout"
+    : new Intl.NumberFormat(undefined, { style: "currency", currency: product.price.currency }).format(product.price.amount);
   return "Price not listed";
 }
 
@@ -70,15 +72,18 @@ export function ProductPage() {
         </div>
 
         <aside className="product-detail-side" aria-label="Product information">
-          <div className="detail-price"><span>{priceLabel(product)}</span><small>{product.price.kind === "paid" ? "Paid checkout is paused while Softish seeks Cashfree authorization for a seller-owned integration." : product.price.kind === "free" ? "Private files are provided through an authorized temporary download." : "This listing does not currently have a Softish checkout or download."}</small></div>
-          {product.price.kind === "paid" && <p className="payment-legal-note">Purchases are not available for this listing yet. Softish will only enable paid checkout after Cashfree approves a supported seller-owned connection.</p>}
+          <div className="detail-price"><span>{priceLabel(product)}</span><small>{product.price.kind === "paid" ? "Checkout and paid delivery are handled by the publisher on Gumroad." : product.price.kind === "free" ? "Private files are provided through an authorized temporary download." : "This listing does not currently have a Softish checkout or download."}</small></div>
+          {product.price.kind === "paid" && product.externalCheckoutUrl && <>
+            <a className="button button--primary button--wide" href={product.externalCheckoutUrl} target="_blank" rel="noopener noreferrer">Continue to Gumroad <ArrowUpRight size={16} /></a>
+            <p className="payment-legal-note">You’ll complete the purchase and receive the download through Gumroad. Softish does not receive payment data, verify the transaction, create a purchase entitlement, or deliver this paid file. Gumroad displays the current price and available payment methods.</p>
+          </>}
           {product.price.kind === "free" && product.distributionType === "softish-hosted" && <button className="button button--primary button--wide" type="button" disabled={downloadBusy} onClick={() => void downloadFree()}>{downloadBusy ? <LoaderCircle size={16} className="spin" /> : <ArrowDownToLine size={16} />}Download free product</button>}
           {downloadError && <p className="form-alert form-alert--error" role="alert">{downloadError}</p>}
           <button className={`button button--outline button--wide ${saved ? "is-saved" : ""}`} type="button" onClick={() => void toggle(product.id)} aria-pressed={saved}>
             <Heart size={17} fill={saved ? "currentColor" : "none"} />{saved ? "Saved to wishlist" : "Add to wishlist"}
           </button>
           {wishlistError && <p className="form-alert form-alert--error" role="alert">Wishlist could not be updated: {wishlistError}</p>}
-          <div className="distribution-note"><span className="distribution-mark"><ExternalLink size={18} /></span><div><strong>{product.distributionType === "softish-hosted" ? "Private Softish distribution" : "Store listing only"}</strong><p>{product.distributionType === "softish-hosted" ? "Product files stay private. A signed link is created only after an authorized free access or verified purchase." : "Softish does not host or offer customer downloads for this listing."}</p></div></div>
+          <div className="distribution-note"><span className="distribution-mark"><ExternalLink size={18} /></span><div><strong>{product.distributionType === "external-checkout" ? "Publisher checkout and delivery" : product.distributionType === "softish-hosted" ? "Private Softish distribution" : "Store listing only"}</strong><p>{product.distributionType === "external-checkout" ? "The publisher’s Gumroad page handles payment, receipts and paid download delivery. Softish does not synchronize purchase history." : product.distributionType === "softish-hosted" ? "Product files stay private. A signed link is created only after an authorized free access or verified purchase." : "Softish does not host or offer customer downloads for this listing."}</p></div></div>
           <dl className="product-facts">
             <div><dt>Publisher</dt><dd>{product.developer}</dd></div>
             <div><dt>Category</dt><dd>{category}</dd></div>
