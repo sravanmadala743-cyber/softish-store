@@ -6,6 +6,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ProductGrid } from "../components/ProductGrid";
+import { SoftyPortrait } from "../components/SoftyPortrait";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useProducts } from "../state/productContext";
 
@@ -132,6 +133,11 @@ export function HomePage() {
             <Link className="button button--primary" to="/publish">Publish a product <ArrowRight size={16} /></Link>
           </div>
         )}
+      </section>
+
+      <section className="softy-welcome-strip page-frame" aria-label="A welcome from Softy">
+        <SoftyPortrait className="softy-welcome-strip__image" alt="Softy, the Softish mascot, hugging a pink heart" />
+        <div><span className="eyebrow">A little hello from Softy</span><h2>There’s a heart behind the store.</h2><p>Our curious little mascot is always nearby. Search “Softy” to discover the story of how he found his home.</p></div>
       </section>
 
       <CategoryShelf title="Find a game for your kind of play." intro="Browse by genre, from quick sessions to worlds that stay with you." to="/games" categories={gameCategories} tone="games" />

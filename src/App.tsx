@@ -14,6 +14,7 @@ const AuthCallbackPage = lazy(() => import("./pages/AuthPage").then((module) => 
 const AuthPage = lazy(() => import("./pages/AuthPage").then((module) => ({ default: module.AuthPage })));
 const PasswordUpdatePage = lazy(() => import("./pages/AuthPage").then((module) => ({ default: module.PasswordUpdatePage })));
 const AdminModerationPage = lazy(() => import("./pages/PublisherPages").then((module) => ({ default: module.AdminModerationPage })));
+const AdminAdsensePage = lazy(() => import("./pages/AdminAdsensePage").then((module) => ({ default: module.AdminAdsensePage })));
 const PublisherDashboardPage = lazy(() => import("./pages/PublisherPages").then((module) => ({ default: module.PublisherDashboardPage })));
 const PublisherSubmissionPage = lazy(() => import("./pages/PublisherPages").then((module) => ({ default: module.PublisherSubmissionPage })));
 const CatalogPage = lazy(() => import("./pages/CatalogPage").then((module) => ({ default: module.CatalogPage })));
@@ -27,6 +28,9 @@ const PurchasesPage = lazy(() => import("./pages/PaymentPages").then((module) =>
 const PaymentReturnPage = lazy(() => import("./pages/PaymentPages").then((module) => ({ default: module.PaymentReturnPage })));
 const AdminPaymentsPage = lazy(() => import("./pages/PaymentPages").then((module) => ({ default: module.AdminPaymentsPage })));
 const WishlistPage = lazy(() => import("./pages/WishlistPage").then((module) => ({ default: module.WishlistPage })));
+const WhyAdsPage = lazy(() => import("./pages/WhyAdsPage").then((module) => ({ default: module.WhyAdsPage })));
+const WhoIsSoftyPage = lazy(() => import("./pages/WhoIsSoftyPage").then((module) => ({ default: module.WhoIsSoftyPage })));
+const RouteAdPlacement = lazy(() => import("./components/AdSlot").then((module) => ({ default: module.RouteAdPlacement })));
 
 function RequireAuth() {
   const { configured, ready, user } = useAuth();
@@ -44,7 +48,7 @@ function AuthEntry() {
 }
 
 function StorefrontLayout() {
-  return <WishlistProvider><ProductProvider><div className="site-shell"><a className="skip-link" href="#main-content">Skip to content</a><ScrollToTop /><Header /><div id="main-content"><Outlet /></div><Footer /></div></ProductProvider></WishlistProvider>;
+  return <WishlistProvider><ProductProvider><div className="site-shell"><a className="skip-link" href="#main-content">Skip to content</a><ScrollToTop /><Header /><div id="main-content"><Outlet /><RouteAdPlacement /></div><Footer /></div></ProductProvider></WishlistProvider>;
 }
 
 function AppRoutes() {
@@ -57,6 +61,10 @@ function AppRoutes() {
     <Route path="/developers" element={<InfoPage />} />
     <Route path="/privacy" element={<InfoPage />} />
     <Route path="/terms" element={<InfoPage />} />
+    <Route element={<StorefrontLayout />}>
+      <Route path="/why-ads" element={<WhyAdsPage />} />
+      <Route path="/who-is-softy" element={<WhoIsSoftyPage />} />
+    </Route>
     <Route element={<RequireAuth />}><Route element={<StorefrontLayout />}>
       <Route path="/" element={<HomePage />} />
       <Route path="/games" element={<CatalogPage mode="game" />} />
@@ -73,6 +81,7 @@ function AppRoutes() {
       <Route path="/publisher/payments/gumroad-guide" element={<ExternalCheckoutGuidePage />} />
       <Route path="/publisher/payments/cashfree-guide" element={<ExternalCheckoutGuidePage />} />
       <Route path="/admin" element={<AdminModerationPage />} />
+      <Route path="/admin/advertising" element={<AdminAdsensePage />} />
       <Route path="/admin/payments" element={<AdminPaymentsPage />} />
       <Route path="/account" element={<AccountPage />} />
       <Route path="*" element={<NotFoundPage />} />

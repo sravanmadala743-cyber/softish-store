@@ -40,6 +40,12 @@ export function Header() {
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const normalized = query.trim().toLocaleLowerCase().replace(/[’']/g, "").replace(/\s+/g, " ");
+    if (["softy", "who is softy", "softy story", "the story of softy"].includes(normalized)) {
+      navigate("/who-is-softy");
+      setMobileOpen(false);
+      return;
+    }
     navigate(`/search${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`);
     setMobileOpen(false);
   };
@@ -100,7 +106,7 @@ export function Header() {
         <input id="mobile-search-input" list="softish-product-suggestions" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search games and software" />
         <button type="submit" aria-label="Search"><Search size={17} /></button>
       </form>
-      <datalist id="softish-product-suggestions">{products.flatMap((product) => [product.name, product.developer]).filter((suggestion, index, values) => values.indexOf(suggestion) === index).map((suggestion) => <option value={suggestion} key={suggestion} />)}</datalist>
+      <datalist id="softish-product-suggestions">{products.flatMap((product) => [product.name, product.developer]).filter((suggestion, index, values) => values.indexOf(suggestion) === index).map((suggestion) => <option value={suggestion} key={suggestion} />)}<option value="Softy's story" /></datalist>
       {mobileOpen && <nav className="mobile-primary-nav page-frame" id="mobile-primary-nav" aria-label="Mobile navigation">
         <NavLink to="/discover" onClick={() => setMobileOpen(false)}>Discover</NavLink>
         <NavLink to="/games" onClick={() => setMobileOpen(false)}>Games</NavLink>

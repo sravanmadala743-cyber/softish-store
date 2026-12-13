@@ -13,7 +13,7 @@ Copy-Item .env.example .env.local
 npm run dev
 ```
 
-The production domain is `https://softish.store/`; the legacy GitHub Pages URL remains supported during DNS cutover. Vite normally serves the app at `http://localhost:5173/`. Supabase setup, redirects and provider requirements are in [SUPABASE_SETUP.md](./SUPABASE_SETUP.md). Build and Pages instructions are in [DEPLOYMENT.md](./DEPLOYMENT.md).
+The production domain is `https://softish.store/`; the legacy GitHub Pages URL remains supported during DNS cutover. Vite normally serves the app at `http://localhost:5173/`. Supabase setup, redirects and provider requirements are in [SUPABASE_SETUP.md](./SUPABASE_SETUP.md). Build and Pages instructions are in [DEPLOYMENT.md](./DEPLOYMENT.md). AdSense account, consent and setup requirements are in [ADS_SETUP.md](./ADS_SETUP.md).
 
 ## Checks
 
@@ -34,6 +34,9 @@ npm run preview
 - `src/index.css` — the existing editorial design system plus authentication and publisher workspace styles.
 - `supabase/migrations/` — marketplace schema, constraints, indexes, RLS, private storage bucket/policies and moderation transaction.
 - `supabase/functions/` — authenticated upload, registration, submission, withdrawal and moderator endpoints.
+- `supabase/functions/adsense-report/` — administrator-only, read-only AdSense reporting proxy; Google OAuth credentials remain in Supabase function secrets.
+- `src/pages/WhyAdsPage.tsx` and `src/pages/WhoIsSoftyPage.tsx` — public mascot-led information pages; Softy's story is discovered through store search.
+- `src/lib/advertising.ts` and `src/components/AdSlot.tsx` — approval-gated, lazy AdSense placements limited to the storefront, catalog and product routes.
 - `supabase/functions/cashfree-*` — retired Cashfree payment entry points kept as disabled compatibility routes; historical records remain preserved.
 - `src/lib/externalCheckout.ts` — strict HTTPS Gumroad product URL validation for seller-managed external checkout links.
 - `supabase/migrations/20261213190100_enable_external_gumroad_checkout.sql` — seller product-link fields and database constraints; does not create payment orders or entitlements.
@@ -52,5 +55,7 @@ New files remain in a private quarantine bucket. Publishers may add one optional
 ## Live services and remaining setup
 
 The connected Supabase project has email signup enabled with email confirmation required. Google and GitHub OAuth are enabled and checked by the sign-in screen; Microsoft/Azure is disabled and is not offered. Supabase Auth production URLs are configured for GitHub Pages. Production SMTP and a database-assigned administrator account also need owner configuration. GitHub Pages uses the two public Supabase repository variables and the production workflow. See [ClamAV setup](./scanner/README.md) before enabling publisher uploads.
+
+Advertising remains disabled until an AdSense publisher account and site are approved, ad units are configured, and Google Privacy & messaging consent messages are live. The deployment workflow can publish `ads.txt` from the public publisher ID. AdSense reporting credentials are separate Supabase Edge Function secrets; see [ADS_SETUP.md](./ADS_SETUP.md). No advertising impressions or revenue are fabricated.
 
 Paid catalogue listings can use a seller-provided Gumroad product URL. Gumroad hosts checkout and delivery, may show UPI to Indian buyers depending on the transaction, and pays sellers under its own account, fee and payout rules. Softish does not receive payment notifications, verify Gumroad sales, create paid entitlements, import Gumroad purchase history or deliver the paid file. This is an external-link checkout, not an integrated payment processor. No Gumroad product purchase has been test-purchased in this environment. The legacy Cashfree Easy Split implementation remains retired; its historical payment tables and records are preserved. See [PAYMENT_SETUP.md](./PAYMENT_SETUP.md), [PAYMENTS_RESEARCH.md](./PAYMENTS_RESEARCH.md) and [SECURITY.md](./SECURITY.md) for the current boundaries.

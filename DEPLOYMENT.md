@@ -11,6 +11,7 @@ The storefront is a Vite static site. GitHub Actions builds the React app and pu
    - `VITE_SUPABASE_URL` — the Supabase project URL.
    - `VITE_SUPABASE_PUBLISHABLE_KEY` — the Supabase publishable key. This key is designed for browser use; never add a service-role key here.
    - `VITE_SUPABASE_STORAGE_TUS_URL` — optional override for a self-hosted or custom Storage endpoint.
+   - The `VITE_ADSENSE_*` variables from [ADS_SETUP.md](./ADS_SETUP.md) only after AdSense approval and privacy messaging setup. These values are public publisher/unit IDs, never secrets.
 5. Push to `main` or run **Build and deploy Softish Store** from the Actions tab.
 
 The production address is `https://softish.store/`. The repository Pages setting now uses `softish.store`; GitHub reports the domain verified, HTTPS enforced, and its certificate approved. The legacy Pages URL remains supported by the runtime base-path detection.
@@ -36,3 +37,5 @@ npm run dev
 For a local production preview, use `npm run preview`. Relative asset URLs and runtime base-path detection support both the custom domain root and the legacy `/softish-store/` project path.
 
 The workflow uses repository variables because the Supabase URL and publishable key are public browser configuration. Supabase service-role credentials belong only to Supabase-managed Edge Function secrets and must never be committed or passed to Vite.
+
+AdSense remains off by default. Do not set the consent-ready flag until the approved Google Privacy & messaging configuration is live. The deployment workflow writes `dist/ads.txt` only when a valid public publisher ID is supplied.
