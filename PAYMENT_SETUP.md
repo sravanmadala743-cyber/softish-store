@@ -31,6 +31,20 @@ Configure Cashfree to send signed order/payment and refund notifications to:
 
 Subscribe to captured/success, failed, user-dropped/cancelled and refund status events available to the approved Easy Split account. Webhook event subscriptions and exact provider-side labels vary by Cashfree account; use the matching Cashfree dashboard event names. The handler verifies the raw-body signature, deduplicates deliveries, then re-fetches payments through the Cashfree API before granting access.
 
+## Administrator access
+
+Payment operations are protected by the database `admin_roles` table and RLS. The connected project currently has no administrator role assigned, so `/admin/payments` correctly denies all accounts. After confirming the owner's account email, bootstrap the first admin in the Supabase SQL Editor with:
+
+```sql
+insert into public.admin_roles (user_id, role)
+select id, 'admin'
+from auth.users
+where lower(email) = lower('OWNER_LOGIN_EMAIL')
+on conflict (user_id) do nothing;
+```
+
+Replace the placeholder with the owner login email. The query intentionally inserts nothing if no matching auth account exists. Do not grant an admin role to an unverified or unintended user.
+
 ## Deploying functions
 
 Deploy the Edge Functions in this project after the migrations and secrets are configured:

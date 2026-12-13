@@ -22,8 +22,11 @@ Deno.serve(async (request) => {
   try { payload = JSON.parse(rawBody) as Record<string, unknown>; } catch { return response({ error: "Invalid webhook payload." }, 400); }
   const data = payload.data as Record<string, unknown> | undefined;
   const providerOrder = data?.order as Record<string, unknown> | undefined;
+  const providerRefund = data?.refund as Record<string, unknown> | undefined;
   const providerPayment = data?.payment as Record<string, unknown> | undefined;
-  const providerOrderId = typeof providerOrder?.order_id === "string" ? providerOrder.order_id : "";
+  const providerOrderId = typeof providerOrder?.order_id === "string"
+    ? providerOrder.order_id
+    : typeof providerRefund?.order_id === "string" ? providerRefund.order_id : "";
   const providerPaymentId = providerPayment?.cf_payment_id == null ? null : String(providerPayment.cf_payment_id);
   const eventType = typeof payload.type === "string" ? payload.type : "UNKNOWN";
   const eventKey = await cashfreeEventKey(timestamp, rawBody);
@@ -52,7 +55,7 @@ Deno.serve(async (request) => {
       if (!verified) return response({ received: true, verified: false }, 202);
     }
     if (eventType.toLowerCase().includes("refund")) {
-      const refund = data?.refund as Record<string, unknown> | undefined;
+      const refund = providerRefund;
       const refundId = refund?.cf_refund_id == null ? null : String(refund.cf_refund_id);
       const localRefundReference = typeof refund?.refund_id === "string" ? refund.refund_id : "";
       const refundMatch = localRefundReference.match(/^sf_([0-9a-f]{32})$/i);
