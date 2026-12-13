@@ -34,10 +34,11 @@ npm run preview
 - `src/index.css` — the existing editorial design system plus authentication and publisher workspace styles.
 - `supabase/migrations/` — marketplace schema, constraints, indexes, RLS, private storage bucket/policies and moderation transaction.
 - `supabase/functions/` — authenticated upload, registration, submission, withdrawal and moderator endpoints.
-- `supabase/functions/cashfree-*` — gated Cashfree Easy Split vendor onboarding, checkout, server verification, signed webhook and refund endpoints.
+- `supabase/functions/cashfree-*` — retired Cashfree Easy Split entry points; payment operations remain disabled pending an approved seller-owned OAuth partner integration.
 - `supabase/migrations/20261213120000_cashfree_marketplace_payments.sql` — price snapshots, orders, events, entitlements, refund ledger and RLS.
 - `supabase/migrations/20261213153000_cashfree_refund_workflow.sql` — idempotent full-order refund request workflow.
-- `PAYMENT_SETUP.md` — provider approval, secrets, sandbox and deployment checklist.
+- `PAYMENT_SETUP.md` — seller setup tutorial, Cashfree OAuth compatibility boundary, and approval/sandbox requirements.
+- `PAYMENTS_RESEARCH.md` — current official Cashfree OAuth, Partner Terms and eligibility review.
 - `.github/workflows/deploy.yml` — typecheck, lint, production build, SPA route fallback and GitHub Pages deployment.
 
 ## Product and distribution status
@@ -50,4 +51,4 @@ New files remain in a private quarantine bucket. Publishers may add one optional
 
 The connected Supabase project has email signup enabled with email confirmation required. Google and GitHub OAuth are enabled and checked by the sign-in screen; Microsoft/Azure is disabled and is not offered. Supabase Auth production URLs are configured for GitHub Pages. Production SMTP and a database-assigned administrator account also need owner configuration. GitHub Pages uses the two public Supabase repository variables and the production workflow. See [ClamAV setup](./scanner/README.md) before enabling publisher uploads.
 
-Cashfree Easy Split is implemented as a **marketplace vendor-split integration**, not as independent publisher-owned payment gateway accounts. The backend assigns 100% of each order to the verified vendor and enforces a ₹0 Softish platform share. The code is gated: checkout, onboarding and refunds return configuration errors until Cashfree credentials, Easy Split approval and the matching Edge Function secrets are configured. Sandbox end-to-end payments have not yet been run because no Cashfree credentials are available in this project session. Production must remain disabled until Cashfree approves Softish’s business and digital goods category. See [PAYMENT_SETUP.md](./PAYMENT_SETUP.md) and [PAYMENTS_RESEARCH.md](./PAYMENTS_RESEARCH.md) for the exact architecture and limitations. See [SECURITY.md](./SECURITY.md) for the limits of file and moderation safety.
+Cashfree documents a Partner Platform OAuth path that may support seller-authorized accounts, without sellers sharing their merchant API keys. Softish is not registered or approved as a Cashfree software partner and has no partner OAuth credentials or configured webhook. Cashfree also publishes a Qualified Referral restriction for already-onboarded merchants that must be reconciled with its OAuth guide. Paid checkout and paid listings are disabled; no sandbox transaction or payment entitlement flow is claimed as tested. The legacy Easy Split implementation has been retired without deleting historical payment records. See [PAYMENT_SETUP.md](./PAYMENT_SETUP.md) and [PAYMENTS_RESEARCH.md](./PAYMENTS_RESEARCH.md) for the compatibility findings and required Cashfree approvals. See [SECURITY.md](./SECURITY.md) for file and moderation safety limitations.

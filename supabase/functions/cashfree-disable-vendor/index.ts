@@ -1,12 +1,16 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { clientsFor, isResponse, json } from "../_shared/http.ts";
 
-Deno.serve(async (request) => {
-  const context = await clientsFor(request);
-  if (isResponse(context)) return context;
-  const { error } = await context.admin.from("publisher_payment_connections").update({ status: "disabled", last_error_code: null })
-    .eq("user_id", context.user.id);
-  if (error) return json({ error: "The payment connection could not be disabled." }, 500);
-  await context.admin.from("payment_audit_logs").insert({ actor_id: context.user.id, action: "seller_payment_connection_disabled", details: { provider: "cashfree" } });
-  return json({ status: "disabled" });
+const headers = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json; charset=utf-8",
+};
+
+Deno.serve((request: Request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers });
+  if (request.method !== "POST") return new Response(JSON.stringify({ error: "Use POST." }), { status: 405, headers });
+  return new Response(JSON.stringify({
+    error: "Cashfree seller-owned payments are unavailable until Cashfree authorizes Softish's integration in writing. No payment was initiated.",
+  }), { status: 503, headers });
 });

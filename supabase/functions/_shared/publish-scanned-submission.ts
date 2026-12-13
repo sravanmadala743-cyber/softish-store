@@ -6,6 +6,12 @@ const PUBLIC_BUCKET = "published-product-banners";
 type ArtworkKind = "banner" | "icon" | "screenshot";
 
 export async function publishScannedSubmission(admin: SupabaseClient, submissionId: string) {
+  const { data: submission, error: submissionError } = await admin.from("product_submissions")
+    .select("pricing_status").eq("id", submissionId).maybeSingle();
+  if (submissionError || !submission) throw new Error("Submission details could not be loaded.");
+  if (submission.pricing_status === "paid") {
+    throw new Error("Paid publishing is disabled until Softish has an authorized seller-owned payment integration. This submission remains private.");
+  }
   const { data: files, error: filesError } = await admin.from("submission_files")
     .select("storage_path,original_filename,sha256,file_kind,malware_scan_status,safety_status")
     .eq("submission_id", submissionId).order("created_at", { ascending: true });

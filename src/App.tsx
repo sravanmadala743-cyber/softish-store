@@ -22,6 +22,7 @@ const InfoPage = lazy(() => import("./pages/InfoPage").then((module) => ({ defau
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage").then((module) => ({ default: module.NotFoundPage })));
 const ProductPage = lazy(() => import("./pages/ProductPage").then((module) => ({ default: module.ProductPage })));
 const PublisherPaymentsPage = lazy(() => import("./pages/PaymentPages").then((module) => ({ default: module.PublisherPaymentsPage })));
+const CashfreeSellerSetupGuidePage = lazy(() => import("./pages/PaymentPages").then((module) => ({ default: module.CashfreeSellerSetupGuidePage })));
 const PurchasesPage = lazy(() => import("./pages/PaymentPages").then((module) => ({ default: module.PurchasesPage })));
 const PaymentReturnPage = lazy(() => import("./pages/PaymentPages").then((module) => ({ default: module.PaymentReturnPage })));
 const AdminPaymentsPage = lazy(() => import("./pages/PaymentPages").then((module) => ({ default: module.AdminPaymentsPage })));
@@ -69,6 +70,7 @@ function AppRoutes() {
       <Route path="/publish" element={<PublisherSubmissionPage />} />
       <Route path="/publisher" element={<PublisherDashboardPage />} />
       <Route path="/publisher/payments" element={<PublisherPaymentsPage />} />
+      <Route path="/publisher/payments/cashfree-guide" element={<CashfreeSellerSetupGuidePage />} />
       <Route path="/admin" element={<AdminModerationPage />} />
       <Route path="/admin/payments" element={<AdminPaymentsPage />} />
       <Route path="/account" element={<AccountPage />} />

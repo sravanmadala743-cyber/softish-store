@@ -1,14 +1,12 @@
-import { ArrowLeft, ArrowUpRight, ExternalLink, Heart, CreditCard, LoaderCircle, ArrowDownToLine } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ExternalLink, Heart, LoaderCircle, ArrowDownToLine } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ProductArtwork } from "../components/ProductArtwork";
 import type { Product } from "../data/products";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useProducts } from "../state/productContext";
 import { useWishlist } from "../state/useWishlist";
 import { supabase } from "../lib/supabase";
-import { openCashfreeCheckout } from "../lib/cashfree-checkout";
-import { useAuth } from "../state/authContext";
 
 function priceLabel(product: Product) {
   if (product.price.kind === "free") return "Free";
@@ -27,21 +25,9 @@ export function ProductPage() {
   const { products, loading, error } = useProducts();
   const product = products.find((item) => item.slug === slug);
   const { contains, toggle, error: wishlistError } = useWishlist();
-  const { user } = useAuth();
-  const [phone, setPhone] = useState(String(user?.user_metadata.phone ?? ""));
-  const [checkoutBusy, setCheckoutBusy] = useState(false);
-  const [checkoutError, setCheckoutError] = useState("");
-  const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+  const [downloadBusy, setDownloadBusy] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
   useDocumentTitle(product?.name ?? "Product listing");
-
-  useEffect(() => {
-    if (product?.price.kind !== "paid" || !supabase) return;
-    let active = true;
-    void supabase.functions.invoke("cashfree-public-status", { body: {} }).then(({ data, error: statusError }) => {
-      if (active) setCheckoutEnabled(!statusError && data?.checkoutEnabled === true);
-    });
-    return () => { active = false; };
-  }, [product?.price.kind]);
 
   if (loading) return <main className="not-found page-frame"><span className="eyebrow">Softish catalogue</span><h1>Loading this listing.</h1><p>Please wait while the approved catalogue is checked.</p></main>;
   if (error) return <main className="not-found page-frame"><span className="eyebrow">Catalogue unavailable</span><h1>We could not load this listing.</h1><p>{error}</p><Link className="button button--primary" to="/discover">Back to Discover <ArrowLeft size={16} /></Link></main>;
@@ -50,32 +36,15 @@ export function ProductPage() {
   const saved = contains(product.id);
   const category = product.type === "game" ? product.genres.join(", ") || product.category : product.category;
 
-  async function beginCheckout() {
-    if (!product) return;
-    if (!supabase) { setCheckoutError("Payments are not configured for this Softish installation."); return; }
-    setCheckoutBusy(true); setCheckoutError("");
-    const { data, error: createError } = await supabase.functions.invoke("cashfree-create-checkout", { body: { productId: product.id, phone } });
-    if (createError) {
-      const response = createError.context;
-      if (response instanceof Response) {
-        try { const body = await response.clone().json() as { error?: string }; if (body.error) { setCheckoutError(body.error); setCheckoutBusy(false); return; } } catch { /* Use provider SDK message below. */ }
-      }
-      setCheckoutError(createError.message); setCheckoutBusy(false); return;
-    }
-    try { await openCashfreeCheckout(data.environment, data.paymentSessionId); }
-    catch (reason) { setCheckoutError(reason instanceof Error ? reason.message : "Cashfree checkout could not be opened."); }
-    setCheckoutBusy(false);
-  }
-
   async function downloadFree() {
     if (!product) return;
     if (!supabase) return;
-    setCheckoutBusy(true); setCheckoutError("");
+    setDownloadBusy(true); setDownloadError("");
     const { data, error: downloadError } = await supabase.functions.invoke("download-purchased-product", { body: { productId: product.id } });
-    setCheckoutBusy(false);
-    if (downloadError) { setCheckoutError(downloadError.message); return; }
+    setDownloadBusy(false);
+    if (downloadError) { setDownloadError(downloadError.message); return; }
     const url = data?.downloads?.[0]?.url as string | undefined;
-    if (url) window.location.assign(url); else setCheckoutError("A verified download is not available.");
+    if (url) window.location.assign(url); else setDownloadError("A verified download is not available.");
   }
 
   return (
@@ -101,15 +70,15 @@ export function ProductPage() {
         </div>
 
         <aside className="product-detail-side" aria-label="Product information">
-          <div className="detail-price"><span>{priceLabel(product)}</span><small>{product.price.kind === "paid" ? "Hosted checkout by Cashfree. A verified payment unlocks a temporary download link." : product.price.kind === "free" ? "Private files are provided through an authorized temporary download." : "This listing does not currently have a Softish checkout or download."}</small></div>
-          {product.price.kind === "paid" && (checkoutEnabled ? <div className="product-checkout"><label htmlFor="checkout-phone">Phone for Cashfree checkout<input id="checkout-phone" type="tel" autoComplete="tel" inputMode="tel" required minLength={8} maxLength={12} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="Indian mobile number" /></label><button className="button button--primary button--wide" type="button" disabled={checkoutBusy || phone.replace(/\D/g, "").length < 8} onClick={() => void beginCheckout()}>{checkoutBusy ? <LoaderCircle size={16} className="spin" /> : <CreditCard size={16} />}Buy now</button><small>Softish confirms orders with Cashfree’s server API. Browser return pages alone cannot grant access.</small></div> : <p className="payment-legal-note">Secure checkout is not available yet. The publisher cannot take payment until Cashfree setup is complete.</p>)}
-          {product.price.kind === "free" && product.distributionType === "softish-hosted" && <button className="button button--primary button--wide" type="button" disabled={checkoutBusy} onClick={() => void downloadFree()}>{checkoutBusy ? <LoaderCircle size={16} className="spin" /> : <ArrowDownToLine size={16} />}Download free product</button>}
-          {checkoutError && <p className="form-alert form-alert--error" role="alert">{checkoutError}</p>}
+          <div className="detail-price"><span>{priceLabel(product)}</span><small>{product.price.kind === "paid" ? "Paid checkout is paused while Softish seeks Cashfree authorization for a seller-owned integration." : product.price.kind === "free" ? "Private files are provided through an authorized temporary download." : "This listing does not currently have a Softish checkout or download."}</small></div>
+          {product.price.kind === "paid" && <p className="payment-legal-note">Purchases are not available for this listing yet. Softish will only enable paid checkout after Cashfree approves a supported seller-owned connection.</p>}
+          {product.price.kind === "free" && product.distributionType === "softish-hosted" && <button className="button button--primary button--wide" type="button" disabled={downloadBusy} onClick={() => void downloadFree()}>{downloadBusy ? <LoaderCircle size={16} className="spin" /> : <ArrowDownToLine size={16} />}Download free product</button>}
+          {downloadError && <p className="form-alert form-alert--error" role="alert">{downloadError}</p>}
           <button className={`button button--outline button--wide ${saved ? "is-saved" : ""}`} type="button" onClick={() => void toggle(product.id)} aria-pressed={saved}>
             <Heart size={17} fill={saved ? "currentColor" : "none"} />{saved ? "Saved to wishlist" : "Add to wishlist"}
           </button>
           {wishlistError && <p className="form-alert form-alert--error" role="alert">Wishlist could not be updated: {wishlistError}</p>}
-          <div className="distribution-note"><span className="distribution-mark"><ExternalLink size={18} /></span><div><strong>{product.distributionType === "softish-hosted" ? "Private Softish distribution" : "Store listing only"}</strong><p>{product.distributionType === "softish-hosted" ? "Product files stay private. A signed link is created only after free access or a verified purchase." : "Softish does not host or offer customer downloads for this listing."}</p></div></div>
+          <div className="distribution-note"><span className="distribution-mark"><ExternalLink size={18} /></span><div><strong>{product.distributionType === "softish-hosted" ? "Private Softish distribution" : "Store listing only"}</strong><p>{product.distributionType === "softish-hosted" ? "Product files stay private. A signed link is created only after an authorized free access or verified purchase." : "Softish does not host or offer customer downloads for this listing."}</p></div></div>
           <dl className="product-facts">
             <div><dt>Publisher</dt><dd>{product.developer}</dd></div>
             <div><dt>Category</dt><dd>{category}</dd></div>

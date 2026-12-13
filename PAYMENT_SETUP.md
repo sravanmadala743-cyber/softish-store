@@ -1,88 +1,77 @@
-# Cashfree Easy Split setup
+# Cashfree seller-owned payment setup
 
-## Architecture notice
+## Current status
 
-Softish uses Cashfree Easy Split as a marketplace integration. Publishers receive Cashfree vendor profiles under the approved Softish marketplace setup; they do **not** connect unrelated independent merchant gateways. Cashfree processes checkout and settles the vendor share under its contract. Softish's configured commission is ₹0, but Cashfree processing and Easy Split charges may apply. Do not enable this for real buyers until Cashfree approves Softish and the downloadable software/game category in writing.
+Cashfree publicly documents a Partner Platform OAuth integration for software partners. A publisher can authorize a partner platform to process payments on their behalf without giving the platform their Cashfree password or ordinary merchant API keys. The documented flow supports UPI intent and hosted checkout (which can display cards and UPI), server-side order/payment APIs, signed partner webhooks, merchant unlink events and token revocation.
 
-## Supabase Edge Function secrets
+Softish is not registered or approved as a Cashfree software/Embedded Partner and has no Partner API Key, OAuth app credentials, authorized webhook or sandbox account. Cashfree's public Partner Terms also say already-onboarded merchants do not qualify as “Qualified Referrals,” while the OAuth guide describes businesses connecting Cashfree accounts. Cashfree must clarify in writing whether pre-existing publisher accounts may use OAuth under Softish's specific partner arrangement, and approve the marketplace and legitimate downloadable game/software categories. Do not infer eligibility from the technical OAuth documentation alone.
 
-In Supabase Dashboard → Project Settings → Edge Functions → Secrets, configure these names. Use only Cashfree-provided credentials; never place them in frontend or GitHub Pages variables.
+Until that provider boundary is resolved and the full sandbox flow is tested:
 
-| Secret | Sandbox value |
-| --- | --- |
-| `CASHFREE_CLIENT_ID` | Cashfree sandbox App ID |
-| `CASHFREE_CLIENT_SECRET` | Cashfree sandbox Secret Key |
-| `CASHFREE_WEBHOOK_SECRET` | Optional separate webhook HMAC secret; when Cashfree uses the App Secret, omit this and the function uses `CASHFREE_CLIENT_SECRET` |
-| `CASHFREE_ENVIRONMENT` | `sandbox` |
-| `CASHFREE_API_VERSION` | `2026-01-01`, unless Cashfree gives the project another supported version |
-| `CASHFREE_EASYSPLIT_ENABLED` | `true` only after the sandbox account has Easy Split enabled |
-| `SOFTISH_PAYMENTS_ENABLED` | `true` to test sandbox checkout |
-| `SOFTISH_PUBLIC_URL` | `https://softish.store` |
+- Seller account linking and checkout are disabled.
+- New paid product submissions and paid product/price changes are rejected.
+- Free and listing-only products remain available.
+- Legacy Easy Split endpoints are retired; the old webhook returns HTTP 410.
+- Historical payment records, refunds, audit logs, connections and entitlements are retained.
+- No seller credentials are collected by Softish.
 
-The Edge runtime provides Supabase's server-side URL/service credential. Do not copy a service-role key into any Vite environment variable. Verify the project-managed service key is present in the Edge runtime before deploying.
+The publisher UI and tutorial are at `/publisher/payments` and `/publisher/payments/cashfree-guide`.
 
-Live payments additionally require `CASHFREE_ENVIRONMENT=production`, production Cashfree credentials, and `SOFTISH_LIVE_PAYMENTS_APPROVED=true`. Set the last flag only after written Cashfree approval and the full sandbox test matrix. Keep `SOFTISH_PAYMENTS_ENABLED=false` while production is not approved.
+## Cashfree compatibility
 
-## Webhook
+### Ordinary seller merchant keys
 
-Configure Cashfree to send signed order/payment and refund notifications to:
+Do not accept seller App IDs, activation keys or secret keys in Softish. Cashfree's [merchant terms](https://www.cashfree.com/tnc) require appropriate agreements and KYC for service activation, and restrict sharing/third-party use of merchant activation keys. A merchant's normal API integration for its own website does not itself authorize using those keys on a separate marketplace.
 
-`https://nxkbvlifcveobynwviin.supabase.co/functions/v1/cashfree-webhook`
+### Partner OAuth
 
-Subscribe to captured/success, failed, user-dropped/cancelled and refund status events available to the approved Easy Split account. Webhook event subscriptions and exact provider-side labels vary by Cashfree account; use the matching Cashfree dashboard event names. The handler verifies the raw-body signature, deduplicates deliveries, then re-fetches payments through the Cashfree API before granting access.
+Cashfree's [Partner Platform OAuth guide](https://www.cashfree.com/docs/partners/embedded/oauth-flow) explicitly describes payment processing for businesses through a partner platform without credential sharing. Cashfree says the platform must register as a software partner, receive access to the Partner Dashboard, configure an OAuth app and webhook, and obtain a Partner API Key, OAuth Client ID and OAuth Client Secret. Its [gateway integration guide](https://www.cashfree.com/docs/partners/embedded/integration/gateway-integration) documents UPI, cards, partner authentication, seller identifiers in partner webhooks, payment events and signature verification.
 
-## Administrator access
+Cashfree's [Partner Terms](https://www.cashfree.com/partner-tnc/) require Cashfree KYC/approval and a merchant agreement for referred businesses, subject to Cashfree's acceptance. They also state existing Cashfree merchants are not eligible as Qualified Referrals. Cashfree must confirm how that clause applies to the OAuth account-linking guide and whether Softish can connect publishers who already independently opened accounts. Cashfree must also confirm whether the marketplace's legitimate downloadable goods and seller-direct settlement model are eligible. Softish will not fall back to Easy Split, ordinary key collection or a Softish-owned merchant account.
 
-Payment operations are protected by the database `admin_roles` table and RLS. The connected project currently has no administrator role assigned, so `/admin/payments` correctly denies all accounts. After confirming the owner's account email, bootstrap the first admin in the Supabase SQL Editor with:
+## Required Cashfree approval and configuration
 
-```sql
-insert into public.admin_roles (user_id, role)
-select id, 'admin'
-from auth.users
-where lower(email) = lower('OWNER_LOGIN_EMAIL')
-on conflict (user_id) do nothing;
-```
+Before enabling integration, Cashfree must confirm in writing:
 
-Replace the placeholder with the owner login email. The query intentionally inserts nothing if no matching auth account exists. Do not grant an admin role to an unverified or unintended user.
+1. Softish is accepted as a software/Embedded Partner for the Softish Store marketplace.
+2. The OAuth partner account may process orders for the relevant sellers, including the eligibility of sellers who already have Cashfree accounts.
+3. Sellers remain the merchant/account holder and transaction funds settle to their own Cashfree settlement account without Softish collecting or distributing seller funds.
+4. Legal downloadable games/software sold through a third-party storefront are eligible for the requested accounts and payment methods.
+5. The exact OAuth authorization, code exchange, refresh, status and unlink API details and any additional account restrictions.
+6. The authoritative payment webhook events, signature scheme/key, seller identity field, payment retrieval endpoint, captured/success state and refund lifecycle.
+7. Sandbox and production access, UPI/card eligibility, provider fees, settlement terms, required KYC, reserves and partner obligations.
 
-## Deploying functions
+Cashfree's published guide lists Partner API Key, OAuth Client ID/Secret and a configured partner webhook as prerequisites. Once issued, store partner secrets in Supabase Edge Function secrets, never in Vite variables, browser storage or logs. Seller OAuth access/refresh tokens must be stored encrypted server-side, isolated by publisher, rotated atomically and revoked on unlink/disconnect. Do not deploy a token flow until Cashfree supplies/validates the exact endpoint contract and approves the business use.
 
-Deploy the Edge Functions in this project after the migrations and secrets are configured:
+## Seller tutorial
 
-- `cashfree-connect-vendor`
-- `cashfree-refresh-vendor`
-- `cashfree-disable-vendor`
-- `cashfree-create-checkout`
-- `cashfree-order-status`
-- `cashfree-webhook` (JWT verification off only because Cashfree signs the request; the handler verifies that signature itself)
-- `download-purchased-product`
-- `request-payment-refund`
-- `cashfree-process-refund`
-- `cashfree-public-status` (public, returns only Boolean feature availability; it never returns credentials)
-- updated `submit-submission`
+1. **Apply for a merchant account.** Use [Cashfree merchant signup](https://merchant.cashfree.com/merchants/signup). Describe your actual legal business and that you publish downloadable software/games through Softish. Do not claim Softish is already an approved Cashfree integration.
+2. **Confirm eligibility first.** Ask Cashfree whether your product category and this marketplace model are permitted, and whether an already-open Cashfree account may be connected through Partner OAuth. Cashfree's public Partner Terms contain an existing-merchant referral restriction, so get an answer for your own case.
+3. **Complete Cashfree KYC.** Follow the identity, business and tax documentation shown in your Cashfree application. Cashfree determines required documents and may request additional information.
+4. **Verify your bank account.** Add a bank account you own or are authorized to represent through Cashfree's own account flow. Softish does not collect bank details or manage settlement accounts.
+5. **Activate payment methods.** Ask Cashfree which UPI and card methods are approved for your seller account and business category. Availability is account-specific.
+6. **Do not create or paste API credentials into Softish.** The intended integration uses Cashfree OAuth consent. It does not ask a seller to send merchant API keys to the publisher dashboard.
+7. **Test mode.** Cashfree documents a separate [Embedded Partner sandbox](https://www.cashfree.com/docs/partners/embedded/integration/gateway-sandbox-environment). Softish must first receive partner sandbox credentials and complete the backend integration. The Softish test option is currently unavailable.
+8. **Authorize Softish when enabled.** The planned flow will send you to a Cashfree consent screen for the requested `read_write` scope. Review and approve there. Cashfree redirects a short-lived authorization code to the redirect URL registered in the partner OAuth app. Softish does not currently have a registered redirect endpoint; do not use an example URL from documentation.
+9. **Webhook verification.** Cashfree's OAuth guide lists `payment.success`, `payment.failed`, and `merchant.unlinked`; its partner gateway guide also describes payment/refund events. Softish must configure its production webhook from the Partner Dashboard and validate its signature before any event can affect an order. There is no active Softish seller webhook URL yet. Do not use the retired Easy Split webhook.
+10. **Verify and test a sandbox purchase.** After the connection feature is enabled, confirm the dashboard reports a successful server-side merchant status check. Run a test order and verify the seller identity, Softish order ID, amount, currency and captured status through Cashfree's API/webhook. A return URL is never proof of payment.
+11. **Go live only after approval.** Cashfree must approve your merchant account and live methods, and Softish must pass partner production onboarding and sandbox tests. Do not use live credentials on a sandbox connection.
+12. **Settlements and fees.** Cashfree determines your processing fees, settlements and account terms. In the intended seller-owned model, payments settle to your own Cashfree account, provider fees are yours, and Softish takes ₹0 marketplace commission. Confirm settlement timing with Cashfree.
+13. **Refunds and disputes.** Follow Cashfree's merchant agreement and your published product/refund terms. Cashfree OAuth may grant the partner permission to manage refunds, but Softish's seller refund tooling is not active. Do not assume Softish can reverse a settlement.
 
-Authenticated functions must retain JWT verification. The webhook must remain signature verified in the function code and must never be configured to trust an anonymous request.
+For official dashboard steps, use Cashfree's [OAuth guide](https://www.cashfree.com/docs/partners/embedded/oauth-flow), [Partner Terms](https://www.cashfree.com/partner-tnc/) and [merchant terms](https://www.cashfree.com/tnc). Dashboard fields and available methods may change; follow the screens Cashfree currently presents rather than relying on copied navigation labels.
 
-## Sandbox test plan
+## Historical data and migration
 
-After Cashfree provisions sandbox access and enables Easy Split:
+The Easy Split connection, checkout, order-status, refund and webhook functions are disabled. The paid-product database guard is additive and preserves existing rows; no historical payment/order/refund/entitlement records are deleted or rewritten. Existing paid catalog entries, if any, do not become purchasable through the retired checkout. Do not delete old provider records or secrets until legal/financial retention requirements and migration completeness are reviewed.
 
-1. Create a Cashfree vendor with sandbox test KYC and verify status becomes `ACTIVE`.
-2. Submit and scan a paid test product; verify a vendor that is not active cannot publish or checkout.
-3. Buy from a separate authenticated test buyer using Cashfree's current sandbox payment instruments.
-4. Confirm the provider order split allocates the full price to the vendor, with no Softish split/commission.
-5. Verify access stays locked after redirect alone and unlocks after provider API/webhook confirmation.
-6. Exercise declined/failed, pending, cancelled, delayed webhook, duplicate event, invalid signature, wrong amount/currency/seller/order and a manually attempted entitlement write.
-7. Test an unauthorized buyer download and another user's order access.
-8. Submit a buyer refund request, process a full refund as its seller, verify the provider refund status, and confirm entitlement revocation only after success.
-9. Test a duplicated refund call and a delayed refund webhook.
+No seller-owned Cashfree connection, test payment, signed partner webhook or automated entitlement has been tested in this project. Do not claim the payment feature is operational.
 
-No sandbox or live transaction has been run from this workspace because Cashfree credentials and Easy Split approval are not available here. The pure validation tests cover signature, captured-status, amount/currency/order/vendor checks, duplicate event keys and download authorization; they do not replace Cashfree sandbox testing.
+## Official sources
 
-## Current limitations
-
-- Cashfree approval, product-category permission, KYC, credentials, settlement timing and contract fee schedule are external requirements.
-- Publisher onboarding currently assumes an Indian business vendor and collects bank/PAN details in the provider request. Confirm whether Cashfree allows Softish's intended publisher legal-entity types and amend the form/API to match the approved KYC process.
-- Refunds currently support a full-order seller-authorized request through Softish. Partial refund, dispute evidence, chargeback response tooling and admin-initiated provider refunds are not implemented.
-- No actual checkout/redirect/webhook/download end-to-end sandbox test was possible before credentials were supplied.
-- A clean ClamAV scan is still a prerequisite for file delivery.
+- [Cashfree Partner Platform OAuth](https://www.cashfree.com/docs/partners/embedded/oauth-flow)
+- [Cashfree Embedded Gateway integration and partner webhooks](https://www.cashfree.com/docs/partners/embedded/integration/gateway-integration)
+- [Cashfree Embedded Partner sandbox](https://www.cashfree.com/docs/partners/embedded/integration/gateway-sandbox-environment)
+- [Cashfree merchant terms](https://www.cashfree.com/tnc)
+- [Cashfree Partner Terms](https://www.cashfree.com/partner-tnc/)
+- [Cashfree merchant signup](https://merchant.cashfree.com/merchants/signup)

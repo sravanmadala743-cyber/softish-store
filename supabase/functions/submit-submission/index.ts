@@ -31,14 +31,10 @@ Deno.serve(async (request) => {
     if (pricingStatus === "paid" && (!Number.isSafeInteger(priceAmountMinor) || Number(priceAmountMinor) < 100 || Number(priceAmountMinor) > 100000000)) {
       return json({ error: "Paid listings must have a price from ₹1 to ₹1,000,000." }, 400);
     }
-    if (pricingStatus !== "paid" && priceAmountMinor !== null) return json({ error: "Only paid listings can include a price." }, 400);
     if (pricingStatus === "paid") {
-      const { data: paymentConnection, error: connectionError } = await context.admin.from("publisher_payment_connections")
-        .select("status,provider_status").eq("user_id", context.user.id).maybeSingle();
-      if (connectionError || paymentConnection?.status !== "connected" || paymentConnection.provider_status !== "ACTIVE") {
-        return json({ error: "Connect and verify your Cashfree seller settlement account before submitting a paid product. Free products remain available." }, 409);
-      }
+      return json({ error: "Paid publishing is disabled until Cashfree authorizes a seller-owned Softish integration. Free products remain available." }, 409);
     }
+    if (pricingStatus !== "paid" && priceAmountMinor !== null) return json({ error: "Only paid listings can include a price." }, 400);
     const categories = metadata.type === "game"
       ? ["Action", "Adventure", "RPG", "Strategy", "Simulation", "Racing", "Horror", "Indie", "Other"]
       : ["Development", "Video editing", "Image editing", "3D and animation", "Productivity", "Audio", "Utilities", "Security", "Other"];

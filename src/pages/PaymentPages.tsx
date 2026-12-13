@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, Check, CircleAlert, CreditCard, LoaderCircle, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, Check, CircleAlert, CreditCard, ExternalLink, LoaderCircle, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../state/authContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { supabase } from "../lib/supabase";
 
-type PaymentConnection = { status: string; provider_status: string; bank_last4: string | null; last_checked_at: string | null };
 type SaleOrder = { id: string; product_name: string; amount_minor: number; currency: string; status: string; created_at: string; paid_at: string | null };
 type BuyerOrder = SaleOrder & { product_id: string; publisher_id: string; provider_payment_id: string | null };
 type PaymentRefund = { id: string; order_id: string; requester_id: string; amount_minor: number; reason: string; status: string; requested_at: string };
@@ -30,106 +29,74 @@ async function functionError(error: unknown) {
 
 export function PublisherPaymentsPage() {
   const { user } = useAuth();
-  const [connection, setConnection] = useState<PaymentConnection | null>(null);
   const [sales, setSales] = useState<SaleOrder[]>([]);
-  const [refunds, setRefunds] = useState<PaymentRefund[]>([]);
-  const [vendorOnboardingEnabled, setVendorOnboardingEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [legalName, setLegalName] = useState(String(user?.user_metadata.publisher_name ?? ""));
-  const [phone, setPhone] = useState("");
-  const [accountHolder, setAccountHolder] = useState("");
-  const [bankAccount, setBankAccount] = useState("");
-  const [ifsc, setIfsc] = useState("");
-  const [pan, setPan] = useState("");
-  useDocumentTitle("Publisher payments");
+  useDocumentTitle("Payment setup");
 
-  const refresh = useCallback(async (showLoading = false) => {
+  useEffect(() => {
+    let active = true;
     if (!supabase || !user) return;
-    if (showLoading) { setLoading(true); setError(""); }
-    const [connectionResult, salesResult, refundResult, configResult] = await Promise.all([
-      supabase.from("publisher_payment_connections").select("status,provider_status,bank_last4,last_checked_at").eq("user_id", user.id).maybeSingle(),
-      supabase.from("payment_orders").select("id,product_name,amount_minor,currency,status,created_at,paid_at").eq("publisher_id", user.id).order("created_at", { ascending: false }).limit(50),
-      supabase.from("payment_refunds").select("id,order_id,requester_id,amount_minor,reason,status,requested_at").eq("publisher_id", user.id).order("requested_at", { ascending: false }).limit(50),
-      supabase.functions.invoke("cashfree-public-status", { body: {} }),
-    ]);
-    if (connectionResult.error) setError(connectionResult.error.message);
-    setConnection((connectionResult.data as PaymentConnection | null) ?? null);
-    if (salesResult.error) setError((current) => current || salesResult.error?.message || "Sales could not be loaded.");
-    setSales((salesResult.data ?? []) as SaleOrder[]);
-    if (refundResult.error) setError((current) => current || refundResult.error?.message || "Refund requests could not be loaded.");
-    setRefunds((refundResult.data ?? []) as PaymentRefund[]);
-    setVendorOnboardingEnabled(!configResult.error && configResult.data?.vendorOnboardingEnabled === true);
-    setLoading(false);
+    void supabase.from("payment_orders")
+      .select("id,product_name,amount_minor,currency,status,created_at,paid_at")
+      .eq("publisher_id", user.id).order("created_at", { ascending: false }).limit(50)
+      .then(({ data, error: queryError }) => {
+        if (!active) return;
+        if (queryError) setError(queryError.message);
+        setSales((data ?? []) as SaleOrder[]);
+        setLoading(false);
+      });
+    return () => { active = false; };
   }, [user]);
-
-  useEffect(() => { queueMicrotask(() => void refresh(false)); }, [refresh]);
-
-  async function connect(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!supabase) return;
-    setBusy(true); setError(""); setNotice("");
-    const { data, error: invokeError } = await supabase.functions.invoke("cashfree-connect-vendor", {
-      body: { legalName, phone, accountHolder, bankAccount, ifsc, pan },
-    });
-    setBusy(false);
-    if (invokeError) { setError(await functionError(invokeError)); return; }
-    setBankAccount(""); setPan(""); setIfsc(""); setPhone(""); setAccountHolder("");
-    setNotice(data?.status === "connected" ? "Cashfree verified the seller connection." : "Seller details were sent to Cashfree. The connection is pending provider verification; paid sales stay disabled until it is active.");
-    await refresh(true);
-  }
-
-  async function refreshProvider() {
-    if (!supabase) return;
-    setBusy(true); setError(""); setNotice("");
-    const { data, error: invokeError } = await supabase.functions.invoke("cashfree-refresh-vendor", { body: {} });
-    setBusy(false);
-    if (invokeError) { setError(await functionError(invokeError)); return; }
-    setNotice(data?.status === "connected" ? "Cashfree confirms this seller account is active." : `Cashfree status: ${prettyStatus(data?.providerStatus ?? data?.status ?? "pending")}.`);
-    await refresh(true);
-  }
-
-  async function disable() {
-    if (!supabase || !window.confirm("Disable this Cashfree connection for new purchases? Existing paid orders and download access remain in the ledger.")) return;
-    setBusy(true); setError("");
-    const { error: invokeError } = await supabase.functions.invoke("cashfree-disable-vendor", { body: {} });
-    setBusy(false);
-    if (invokeError) { setError(await functionError(invokeError)); return; }
-    setNotice("The Softish marketplace connection is disabled. Existing orders and entitlements are preserved.");
-    await refresh(true);
-  }
-
-  async function respondToRefund(refundId: string, action: "process" | "reject") {
-    if (!supabase) return;
-    setBusy(true); setError(""); setNotice("");
-    const { data, error: invokeError } = await supabase.functions.invoke("cashfree-process-refund", { body: { refundId, action } });
-    setBusy(false);
-    if (invokeError) { setError(await functionError(invokeError)); return; }
-    setNotice(data?.status === "processed" ? "Cashfree confirmed the full refund. Download access has been revoked." : data?.status === "rejected" ? "Refund request declined." : "Refund request sent to Cashfree; access remains until Cashfree confirms completion.");
-    await refresh(true);
-  }
-
-  const connectionLabel = connection?.status === "connected" && connection.provider_status === "ACTIVE"
-    ? "Connected and verified" : connection ? prettyStatus(connection.status) : "Not connected";
 
   return <main className="dashboard-page page-frame publisher-payments-page">
     <Link className="back-link" to="/publisher"><ArrowLeft size={16} />Publisher dashboard</Link>
-    <div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Publisher workspace</span><h1>Payments and sales</h1><p>Connect a Cashfree Easy Split vendor profile and review your Softish order records.</p></div><span className="payment-connection-state"><i data-state={connection?.status ?? "none"} />{connectionLabel}</span></div>
-    {error && <p className="form-alert form-alert--error" role="alert">{error}</p>}{notice && <p className="form-alert form-alert--success" role="status">{notice}</p>}
-    <section className="publisher-payment-panel"><div className="publisher-payment-panel__heading"><CreditCard size={20} /><div><span className="eyebrow">Cashfree Easy Split</span><h2>Seller settlement account</h2></div></div>
-      <p>Cashfree processes Softish orders and allocates 100% of each item’s price to its verified seller vendor. Softish’s marketplace share is ₹0. Cashfree requires Softish to be approved for its marketplace service; settlement timing and processing charges follow your Cashfree account agreement.</p>
-      {!vendorOnboardingEnabled && <p className="form-alert" role="status">Cashfree Easy Split is not configured for this environment. Vendor onboarding and paid sales remain unavailable until Cashfree approval and server credentials are added.</p>}
-      {connection?.status === "connected" && connection.provider_status === "ACTIVE" ? <div className="payment-connected-details"><span><Check size={17} /> Cashfree vendor account is active</span><span>Bank ending in {connection.bank_last4 ?? "••••"}</span><span>{connection.last_checked_at ? `Last verified ${new Date(connection.last_checked_at).toLocaleString()}` : "Verification status available"}</span><div><button type="button" className="button button--outline button--small" disabled={busy} onClick={() => void refreshProvider()}><RefreshCw size={15} />Check Cashfree status</button><button type="button" className="text-link" disabled={busy} onClick={() => void disable()}>Disable new sales</button></div></div> : connection ? <div className="payment-connected-details"><p>Provider status: <strong>{prettyStatus(connection.provider_status)}</strong>. Paid purchases are disabled until Cashfree reports the vendor as active.</p><button type="button" className="button button--outline button--small" disabled={busy} onClick={() => void refreshProvider()}><RefreshCw size={15} />Refresh status</button></div> : vendorOnboardingEnabled ? <form className="publisher-form publisher-payment-form" onSubmit={(event) => void connect(event)}>
-        <p className="form-section__help">These fields are sent over HTTPS to Cashfree for vendor and bank verification. Softish stores only the Cashfree vendor reference, status and bank’s last four digits. Do not enter UPI PINs, passwords or card details.</p>
-        <div className="form-grid"><label>Publisher or business legal name<input required maxLength={120} autoComplete="organization" value={legalName} onChange={(event) => setLegalName(event.target.value)} /></label><label>Account email<input type="email" value={user?.email ?? ""} readOnly /></label><label>Indian phone number<input required inputMode="tel" autoComplete="tel-national" minLength={8} maxLength={12} value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label>Bank account holder<input required maxLength={120} autoComplete="name" value={accountHolder} onChange={(event) => setAccountHolder(event.target.value)} /></label><label>Bank account number<input required type="password" inputMode="numeric" autoComplete="off" minLength={6} maxLength={24} value={bankAccount} onChange={(event) => setBankAccount(event.target.value)} /></label><label>IFSC code<input required autoComplete="off" maxLength={11} value={ifsc} onChange={(event) => setIfsc(event.target.value.toUpperCase())} /></label><label>PAN<input required type="password" autoComplete="off" maxLength={10} value={pan} onChange={(event) => setPan(event.target.value.toUpperCase())} /></label></div>
-        <button className="button button--primary" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={16} />Connecting…</> : "Send details to Cashfree for verification"}<ArrowRight size={16} /></button>
-      </form> : null}
+    <div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Publisher workspace</span><h1>Payment setup</h1><p>Cashfree documents a seller-authorized OAuth integration for approved software partners. Softish is not yet enrolled, so seller account linking and paid checkout remain unavailable.</p></div><span className="payment-connection-state"><i data-state="pending" />Partner setup required</span></div>
+    <section className="publisher-payment-panel">
+      <div className="publisher-payment-panel__heading"><CreditCard size={20} /><div><span className="eyebrow">Seller-owned Cashfree account</span><h2>OAuth connection not enabled</h2></div></div>
+      <p>Cashfree’s Partner Platform OAuth is the documented route for a software partner to process payments on a business’s behalf without collecting that business’s Cashfree password or API keys. It requires Cashfree to register Softish as a software partner and issue partner/OAuth credentials. Cashfree’s public Partner Terms also exclude existing Cashfree merchants from Qualified Referral status, so Cashfree must confirm whether a publisher’s existing account is eligible for this OAuth flow. Softish has no partner authorization or credentials today.</p>
+      <dl className="payment-setup-status">
+        <div><dt>Seller Cashfree account</dt><dd>Not connected</dd></div>
+        <div><dt>Mode</dt><dd>Unavailable until partner onboarding</dd></div>
+        <div><dt>Payment integration</dt><dd>Cashfree Partner OAuth · not configured</dd></div>
+        <div><dt>Webhook verification</dt><dd>Partner webhook not configured</dd></div>
+        <div><dt>Last successful verification</dt><dd>Never</dd></div>
+      </dl>
+      <p className="form-alert" role="status">Paid checkout and paid listing submission stay disabled until Cashfree approves Softish’s software-partner integration and clarifies seller eligibility. Free and listing-only products remain available. Never send Cashfree API credentials, bank details, PAN, UPI PINs or card information to Softish.</p>
+      <Link className="button button--primary" to="/publisher/payments/cashfree-guide">Read the Cashfree setup guide <ArrowRight size={16} /></Link>
     </section>
-    <section className="sales-section"><div><span className="eyebrow">Order ledger</span><h2>Your sales</h2><p>Payment records are visible to the publisher tied to each order.</p></div>
-      {loading ? <div className="loading-state"><LoaderCircle className="spin" />Loading sales…</div> : sales.length ? <div className="payment-order-list">{sales.map((order) => <article key={order.id}><div><strong>{order.product_name}</strong><small>{new Date(order.created_at).toLocaleString()}</small></div><span className={`status-pill status-pill--${order.status}`}>{prettyStatus(order.status)}</span><strong>{formatPrice(order.amount_minor, order.currency)}</strong>{refunds.filter((refund) => refund.order_id === order.id).map((refund) => <div className="refund-detail" key={refund.id}><span>Buyer refund request · {prettyStatus(refund.status)}</span><p>{refund.reason}</p>{["requested", "pending"].includes(refund.status) && <div><button className="button button--outline button--small" disabled={busy} onClick={() => void respondToRefund(refund.id, "process")}>{refund.status === "pending" ? "Retry / check refund" : "Send full refund"}</button>{refund.status === "requested" && <button className="text-link" disabled={busy} onClick={() => void respondToRefund(refund.id, "reject")}>Decline request</button>}</div>}</div>)}</article>)}</div> : <div className="catalog-empty"><h3>No sales recorded</h3><p>Verified Cashfree orders will appear here after customers complete checkout.</p></div>}
+    <section className="sales-section"><div><span className="eyebrow">Historical order ledger</span><h2>Your sales records</h2><p>Existing payment history is retained. New Softish paid orders are currently unavailable.</p></div>
+      {error && <p className="form-alert form-alert--error" role="alert">{error}</p>}
+      {loading ? <div className="loading-state"><LoaderCircle className="spin" />Loading records…</div> : sales.length ? <div className="payment-order-list">{sales.map((order) => <article key={order.id}><div><strong>{order.product_name}</strong><small>{new Date(order.created_at).toLocaleString()}</small></div><span className={`status-pill status-pill--${order.status}`}>{prettyStatus(order.status)}</span><strong>{formatPrice(order.amount_minor, order.currency)}</strong></article>)}</div> : <div className="catalog-empty"><h3>No payment records</h3><p>When verified orders exist, their preserved records will appear here.</p></div>}
     </section>
-    <p className="payment-legal-note"><ShieldCheck size={16} /> Seller connection setup is provided by Cashfree. Cashfree may require merchant approval, business/KYC review, supported product-category approval and an executed services agreement before production use.</p>
+    <p className="payment-legal-note"><TriangleAlert size={16} /> Softish takes ₹0 marketplace commission. Cashfree processing fees and seller settlement terms are set by Cashfree and the seller’s own account agreement.</p>
+  </main>;
+}
+
+export function CashfreeSellerSetupGuidePage() {
+  useDocumentTitle("How to connect Cashfree");
+  return <main className="dashboard-page page-frame publisher-payments-page">
+    <Link className="back-link" to="/publisher/payments"><ArrowLeft size={16} />Payment setup</Link>
+    <div className="publisher-page__intro"><span className="eyebrow eyebrow--rule">Publisher guide · Cashfree</span><h1>How to connect your own Cashfree account to Softish</h1><p>Cashfree publishes a Partner OAuth flow that can let businesses authorize an approved software partner to process payments on their behalf. Softish still needs partner onboarding, partner credentials, a configured webhook and Cashfree confirmation that your account is eligible. There is no working connection or test checkout yet.</p></div>
+    <aside className="form-alert" role="note"><strong>Before you begin:</strong> Softish will use Cashfree’s account authorization flow if Cashfree approves it. Never paste API keys, OAuth tokens or webhook secrets into Softish. The old Easy Split endpoint is retired; do not send seller payment events to it.</aside>
+    <div className="cashfree-guide">
+      <section><span className="form-section__index">01 / What you need</span><h2>Your own eligible Cashfree account</h2><p>Cashfree processes payments for eligible businesses. In the intended Softish flow, you remain the merchant, authorize Softish through Cashfree, receive settlements through your own Cashfree account and handle provider fees/refunds. Softish’s marketplace commission is ₹0. Cashfree’s fees and eligibility are determined by Cashfree.</p><a className="text-link" href="https://merchant.cashfree.com/merchants/signup" target="_blank" rel="noreferrer">Open Cashfree merchant signup <ExternalLink size={14} /></a></section>
+      <section><span className="form-section__index">02 / Apply honestly</span><h2>Describe your actual business and products</h2><p>Use Cashfree’s merchant signup and state that you publish downloadable games or software through a third-party marketplace. Ask Cashfree whether those products and this marketplace payment flow are permitted for your business. Do not claim Softish is an approved integration. Cashfree’s terms require an appropriate service agreement before use.</p><a className="text-link" href="https://www.cashfree.com/tnc" target="_blank" rel="noreferrer">Read Cashfree merchant terms <ExternalLink size={14} /></a></section>
+      <section><span className="form-section__index">03 / KYC</span><h2>Complete verification directly with Cashfree</h2><p>Follow the steps displayed in your Cashfree account for identity, business and tax information. Requirements vary by entity type and Cashfree’s review. Enter truthful information and upload documents only to Cashfree’s official dashboard or application flow. Softish does not collect KYC documents.</p></section>
+      <section><span className="form-section__index">04 / Bank account</span><h2>Add and verify your own settlement account</h2><p>Use Cashfree’s account onboarding instructions to add a bank account you own or are authorized to represent. Submit bank documents and complete any verification requested by Cashfree. Softish does not see or manage your bank details or settlements.</p></section>
+      <section><span className="form-section__index">05 / Enable methods</span><h2>Confirm UPI and card availability</h2><p>Cashfree’s partner gateway documentation lists UPI and cards, with methods subject to merchant approval and account configuration. Ask Cashfree which methods are active for your account and this product category. Softish cannot promise a method until the account is authorized and tested.</p><a className="text-link" href="https://www.cashfree.com/docs/partners/embedded/integration/gateway-integration" target="_blank" rel="noreferrer">Read partner gateway method documentation <ExternalLink size={14} /></a></section>
+      <section><span className="form-section__index">06 / Link eligibility</span><h2>Ask whether your account can authorize Softish</h2><p>Cashfree’s OAuth guide says businesses can authorize a software partner without sharing credentials. Its Partner Terms also say an already-onboarded Cashfree merchant is not a Qualified Referral. Before relying on the flow, ask Cashfree in writing whether an existing seller account can be connected to Softish under the OAuth program, or whether sellers must be newly referred/onboarded. Cashfree must also approve Softish and lawful downloadable software sales.</p><a className="text-link" href="https://www.cashfree.com/partner-tnc/" target="_blank" rel="noreferrer">Read Cashfree Partner terms <ExternalLink size={14} /></a></section>
+      <section><span className="form-section__index">07 / Softish partner onboarding</span><h2>Softish must be accepted as a software partner</h2><p>Cashfree’s published OAuth prerequisites require the platform to register as a software partner, obtain access to the Partner Dashboard, create an OAuth app and receive a Partner API Key, OAuth Client ID and OAuth Client Secret. These are Softish server credentials; the owner must not send them to sellers or place them in Vite/browser variables. Cashfree’s partner agreement and integration approval are required. No such Softish account or credentials are configured.</p><a className="text-link" href="https://www.cashfree.com/docs/partners/embedded/oauth-flow" target="_blank" rel="noreferrer">Read the official OAuth integration guide <ExternalLink size={14} /></a></section>
+      <section><span className="form-section__index">08 / OAuth authorization</span><h2>Authorize from the Cashfree consent page</h2><p>Once Softish’s partner setup exists, the intended integration asks you to sign in to Cashfree and consent to the requested <code>read_write</code> scope. Cashfree redirects a short-lived authorization code and state to the registered callback. Softish’s backend would exchange that code and keep the resulting access and refresh tokens server-side. You never enter your password or API secret in Softish. Do not try to create this connection manually yet; the button is unavailable until Cashfree grants partner access.</p></section>
+      <section><span className="form-section__index">09 / Webhooks</span><h2>Softish has no active partner webhook yet</h2><p>The Cashfree OAuth guide describes partner events including <code>payment.success</code>, <code>payment.failed</code> and <code>merchant.unlinked</code>, verified with the Partner API Key. The partner webhook URL is configured in the Partner Dashboard. Softish cannot yet give you an active endpoint because its partner account, webhook registration and backend verifier are not enabled. Do not use the retired Easy Split webhook URL.</p><a className="text-link" href="https://www.cashfree.com/docs/partners/embedded/oauth-flow" target="_blank" rel="noreferrer">Cashfree OAuth and webhook steps <ExternalLink size={14} /></a></section>
+      <section><span className="form-section__index">10 / Sandbox connection</span><h2>Use Cashfree test mode after approval</h2><p>Cashfree documents a sandbox for Embedded Partners and test webhooks. After Softish is accepted and its sandbox credentials are issued, the platform team must configure test credentials on the server. You can then link your eligible test account using OAuth and verify account status. No test payment is available on Softish today.</p><a className="text-link" href="https://www.cashfree.com/docs/partners/embedded/integration/gateway-sandbox-environment" target="_blank" rel="noreferrer">Open Cashfree partner sandbox guide <ExternalLink size={14} /></a></section>
+      <section><span className="form-section__index">11 / Test purchase</span><h2>Do not treat a redirect as payment confirmation</h2><p>When sandbox checkout is implemented, use Cashfree’s test instruments and a real Softish test product. The backend must verify the seller identity, Softish order reference, amount, currency and captured payment status through Cashfree’s API/webhook before granting download access. No sandbox purchase flow has passed in Softish yet.</p></section>
+      <section><span className="form-section__index">12 / Live mode</span><h2>Go live after both reviews</h2><p>Cashfree must approve your account, KYC, business category and live payment methods. It must also approve Softish’s partner/OAuth integration and clarify seller eligibility. Cashfree’s OAuth guide says partners replace sandbox configuration with production partner credentials and endpoints only after the full flow is tested. Paid Softish checkout remains disabled until those requirements are met.</p></section>
+      <section><span className="form-section__index">13 / Settlements and fees</span><h2>Manage your account directly with Cashfree</h2><p>Under the requested seller-owned model, Cashfree’s account agreement sets processing fees, settlement schedules, eligibility and reserves. Sellers are responsible for those charges and for monitoring their own Cashfree settlements. Softish does not deduct commission or operate a seller payout balance.</p></section>
+      <section><span className="form-section__index">14 / Refunds</span><h2>Follow your Cashfree account terms</h2><p>Cashfree’s OAuth permission may include payment/refund management, but Softish’s seller refund workflow is not active. Until the approved integration is implemented, handle existing payment/refund matters using the provider and product terms that apply to your account. Never send a buyer’s card data or UPI PIN to anyone.</p></section>
+      <section><span className="form-section__index">15 / Troubleshooting</span><h2>Common questions</h2><ul><li><strong>Can I paste Cashfree API keys into Softish?</strong> No. The intended route is partner OAuth; it does not ask for seller API secrets.</li><li><strong>I already have a Cashfree account. Can I link it?</strong> The OAuth guide supports business authorization, but Partner Terms exclude existing merchants from Qualified Referral status. Get Cashfree’s written answer for your account before relying on this flow.</li><li><strong>Why is the setup unavailable?</strong> Softish is not yet registered/approved as a software partner and has no partner/OAuth credentials or webhook.</li><li><strong>Can I test a payment now?</strong> No. Sandbox checkout is not implemented or verified in this project yet.</li><li><strong>Can I publish free software?</strong> Yes. Free and listing-only submissions remain available.</li></ul></section>
+    </div>
+    <p className="payment-legal-note"><ShieldCheck size={16} /> Cashfree alone confirms fees, eligibility, account linking and settlements. This guide describes its published OAuth documentation; it does not mean Softish has partner authorization or functioning payments.</p>
   </main>;
 }
 

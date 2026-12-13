@@ -495,6 +495,22 @@ img, svg { display: block; }
 .publisher-page__intro { max-width: 740px; margin: 24px 0 40px; }
 .publisher-page__intro h1, .dashboard-heading h1, .account-page h1 { margin: 12px 0 9px; color: var(--blue); font-size: clamp(39px, 5vw, 58px); line-height: 1.04; letter-spacing: -.06em; font-weight: 600; }
 .publisher-page__intro > p, .dashboard-heading p, .account-intro { max-width: 590px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.publisher-payment-panel { margin: 0 0 54px; padding: 27px; border: 1px solid var(--line); background: #fbfbf9; }
+.publisher-payment-panel__heading { display: flex; align-items: center; gap: 13px; color: #607d88; }
+.publisher-payment-panel__heading h2 { margin: 4px 0 0; color: var(--blue); font-size: 22px; font-weight: 600; letter-spacing: -.035em; }
+.publisher-payment-panel > p { max-width: 850px; color: #687779; font-size: 11px; line-height: 1.8; }
+.publisher-payment-panel .button { margin-top: 8px; }
+.payment-setup-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 23px 0; border-top: 1px solid var(--line); }
+.payment-setup-status > div { display: grid; gap: 6px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.payment-setup-status dt { color: #899394; font-size: 9px; text-transform: uppercase; letter-spacing: .08em; }
+.payment-setup-status dd { margin: 0; color: #364c52; font-size: 12px; font-weight: 600; }
+.cashfree-guide { max-width: 860px; margin: 37px 0; border-top: 1px solid var(--line); }
+.cashfree-guide > section { padding: 24px 0 26px; border-bottom: 1px solid var(--line); }
+.cashfree-guide h2 { margin: 8px 0 10px; color: var(--blue); font-size: 21px; line-height: 1.25; font-weight: 600; letter-spacing: -.03em; }
+.cashfree-guide p, .cashfree-guide li { color: #687779; font-size: 11px; line-height: 1.8; }
+.cashfree-guide p { max-width: 760px; }
+.cashfree-guide ul { padding-left: 20px; }
+.cashfree-guide .text-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 10px; }
 .publisher-submit-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(250px, .65fr); align-items: start; gap: 65px; }
 .publisher-form { min-width: 0; }
 .form-section { padding: 25px 0 30px; border-top: 1px solid var(--line); }
@@ -633,6 +649,9 @@ img, svg { display: block; }
   .admin-inspection__grid { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 700px) {
+  .publisher-payment-panel { padding: 21px 17px; }
+  .payment-setup-status { grid-template-columns: 1fr; }
+  .cashfree-guide > section { padding-block: 21px; }
   .auth-screen { display: block; min-height: 100vh; }
   .auth-panel { width: min(100%, 560px); margin-inline: auto; padding: 34px 25px 35px; }
   .auth-brand { margin-bottom: 35px; }
