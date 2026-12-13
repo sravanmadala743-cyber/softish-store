@@ -4,6 +4,8 @@
 
 The integration is prepared for Google AdSense. It is a web publisher network with an official ad-tag and a read-only reporting API. AdSense still reviews and approves both the publisher and site; this repository has no approval status, publisher ID, ad-unit IDs, ads or revenue connected. Google requires original, useful content and a good user experience. Softish's catalog currently needs real approved listings, and its marketplace routes require sign-in, so site review and crawler access are material approval risks. Keep ads disabled while those conditions remain unresolved.
 
+The AdSense eligibility guide does not list a numeric traffic minimum. Alternatives screened were less suitable at this stage: Media.net requires an invitation, individual site approval, premium content and a reasonable existing visitor volume; Ezoic currently requires 250,000 monthly active users for new sites; Journey by Mediavine emphasizes premium traffic and requires its Grow setup. Softish has no public catalogue yet, so none of those approvals or traffic conditions can be assumed. AdSense is the simplest initial integration to keep dormant until the site is review-ready.
+
 The AdSense eligibility guidance says applicants must be at least 18; if the owner is younger, a parent or guardian must apply with their own Google account and receives any payments. Google's country table currently lists international wire transfer for AdSense publishers in India; the account sets the payment threshold and applicable verification/tax steps. Ad revenue is not guaranteed.
 
 ## Placement rules in the application
@@ -64,3 +66,6 @@ Enable the AdSense Management API in the Google Cloud project associated with th
 - [How Google Privacy & messaging CMP works](https://support.google.com/adsense/answer/16918505)
 - [AdSense Management API reports.generate](https://developers.google.com/adsense/management/reference/rest/v2/accounts.reports/generate)
 - [AdSense Management API report response fields](https://developers.google.com/adsense/management/reference/rest/v2/ReportResult)
+- [Media.net publisher program review and content requirements](https://g-contextualads-origin.media.net/about.php)
+- [Ezoic current traffic requirements](https://support.ezoic.com/kb/article/why-join-ezoic)
+- [Journey by Mediavine publisher overview](https://get.journeymv.com/start-your-journey-2/)
