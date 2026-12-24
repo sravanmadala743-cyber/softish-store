@@ -91,15 +91,15 @@ export function ProductPage() {
           }
         }
       } catch {
-        if (active) setDownloadManifest({ productId: downloadableProductId, error: "The download list could not be loaded. Try again in a moment." });
+        if (active) setDownloadManifest({ productId: downloadableProductId, error: "We couldn’t load the download list. Try again in a moment." });
       }
     })();
     return () => { active = false; };
   }, [downloadableProductId, selectedChannel]);
 
-  if (loading) return <main className="not-found page-frame"><span className="eyebrow">Softish catalogue</span><h1>Loading this listing.</h1><p>Please wait while the approved catalogue is checked.</p></main>;
-  if (error) return <main className="not-found page-frame"><span className="eyebrow">Catalogue unavailable</span><h1>We could not load this listing.</h1><p>{error}</p><Link className="button button--primary" to="/discover">Back to Discover <ArrowLeft size={16} /></Link></main>;
-  if (!product) return <main className="not-found page-frame"><span className="eyebrow">Listing not found</span><h1>That product is not in the approved catalogue.</h1><p>It may have been removed or its listing address may have changed.</p><Link className="button button--primary" to="/discover">Browse the store <ArrowLeft size={16} /></Link></main>;
+  if (loading) return <main className="not-found page-frame"><span className="eyebrow">Softish catalogue</span><h1>Opening the listing…</h1><p>Just a moment while we load the product details.</p></main>;
+  if (error) return <main className="not-found page-frame"><span className="eyebrow">Catalogue unavailable</span><h1>This listing didn’t load.</h1><p>{error}</p><Link className="button button--primary" to="/discover">Back to the store <ArrowLeft size={16} /></Link></main>;
+  if (!product) return <main className="not-found page-frame"><span className="eyebrow">Listing not found</span><h1>We can’t find that product.</h1><p>The publisher may have removed it, or the link may have changed.</p><Link className="button button--primary" to="/discover">Browse the store <ArrowLeft size={16} /></Link></main>;
 
   const saved = contains(product.id);
   const category = product.type === "game" ? product.genres.join(", ") || product.category : product.category;
@@ -121,9 +121,9 @@ export function ProductPage() {
       if (requestError) throw requestError;
       const url = data?.file?.url as string | undefined;
       if (url) window.location.assign(url);
-      else setDownloadError("An authorized download is not available.");
+      else setDownloadError("This download isn’t available right now.");
     } catch (requestError) {
-      setDownloadError(requestError instanceof Error ? requestError.message : "The download could not be authorized. Try again.");
+      setDownloadError(requestError instanceof Error ? requestError.message : "We couldn’t prepare that download. Try again.");
     } finally {
       setDownloadingFileId(null);
     }
@@ -144,7 +144,7 @@ export function ProductPage() {
         <div className="product-detail-main">
           <div className="detail-artwork"><ProductArtwork product={product} variant="feature" /></div>
           <section className="product-description">
-            <span className="eyebrow">About this listing</span>
+            <span className="eyebrow">The details</span>
             <h2>{product.type === "game" ? "About the game" : "About the software"}</h2>
             <p>{product.detailedDescription}</p>
           </section>
@@ -152,21 +152,21 @@ export function ProductPage() {
         </div>
 
         <aside className="product-detail-side" aria-label="Product information">
-          <div className="detail-price"><span>{priceLabel(product)}</span><small>{gumroadCheckoutUrl ? "Checkout and paid delivery are handled by the publisher on Gumroad." : product.price.kind === "free" ? "Private files are provided through an authorized temporary download." : product.price.kind === "paid" ? "The publisher’s checkout link is currently unavailable." : "This listing does not currently have a Softish checkout or download."}</small></div>
+          <div className="detail-price"><span>{priceLabel(product)}</span><small>{gumroadCheckoutUrl ? "You’ll finish checkout and get the file on the publisher’s Gumroad page." : product.price.kind === "free" ? "Downloads use a private link that expires after a short time." : product.price.kind === "paid" ? "The publisher hasn’t added a working checkout link yet." : "There’s no checkout or download attached to this listing."}</small></div>
           {product.price.kind === "paid" && gumroadCheckoutUrl && <>
-            <a className="button button--primary button--wide" href={gumroadCheckoutUrl} target="_blank" rel="noopener noreferrer">Continue to Gumroad <ArrowUpRight size={16} /></a>
+            <a className="button button--primary button--wide" href={gumroadCheckoutUrl} target="_blank" rel="noopener noreferrer">Buy on Gumroad <ArrowUpRight size={16} /></a>
             <GumroadAttribution />
-            <p className="payment-legal-note">You’ll complete the purchase and receive the download through Gumroad. Softish does not receive payment data, verify the transaction, create a purchase entitlement, or deliver this paid file. Gumroad displays the current price and available payment methods.</p>
+            <p className="payment-legal-note">You’ll pay and get your download on Gumroad. Softish can’t see or verify the sale, or add it to your Softish purchases. Gumroad shows the current price and payment options.</p>
           </>}
-          {product.price.kind === "paid" && !gumroadCheckoutUrl && <p className="form-alert form-alert--error" role="status">A valid Gumroad checkout link is not available for this listing. Contact the publisher.</p>}
+          {product.price.kind === "paid" && !gumroadCheckoutUrl && <p className="form-alert form-alert--error" role="status">This listing doesn’t have a working Gumroad checkout link. Contact the publisher.</p>}
           {product.price.kind === "free" && product.distributionType === "softish-hosted" && <section className="product-downloads" aria-labelledby="product-downloads-title">
             <div className="product-downloads__heading"><div><span className="eyebrow">Choose a package</span><h2 id="product-downloads-title">Downloads</h2></div><ArrowDownToLine size={19} aria-hidden="true" /></div>
-            <p className="product-downloads__intro">Pick the file for your operating system. Each link is authorized when you request it and expires shortly afterward.</p>
+            <p className="product-downloads__intro">Choose the file for your computer. Download links are checked when you request them and expire after a short time.</p>
             {downloadChannels.length > 1 && <label className="product-download-channel">Release channel<select aria-label="Release channel" value={activeDownloadChannel?.name ?? selectedChannel} onChange={(event) => setSelectedChannel(event.target.value)}>{downloadChannels.map((entry) => <option key={entry.name} value={entry.name}>{entry.name} · v{entry.version}</option>)}</select></label>}
             {activeDownloadChannel?.releaseNotes && <p className="product-release-notes"><strong>v{activeDownloadChannel.version}</strong> · {activeDownloadChannel.releaseNotes}</p>}
-            {downloadFilesLoading && <p className="product-downloads__state" role="status"><LoaderCircle size={15} className="spin" /> Checking available files…</p>}
+            {downloadFilesLoading && <p className="product-downloads__state" role="status"><LoaderCircle size={15} className="spin" /> Finding the available files…</p>}
             {downloadFilesError && <p className="form-alert form-alert--error" role="alert">{downloadFilesError}</p>}
-            {!downloadFilesLoading && !downloadFilesError && downloadFiles.length === 0 && <p className="product-downloads__state">The publisher has not attached a downloadable package.</p>}
+            {!downloadFilesLoading && !downloadFilesError && downloadFiles.length === 0 && <p className="product-downloads__state">There isn’t a download attached yet. The publisher may still be preparing it.</p>}
             {downloadFiles.length > 0 && <ul className="product-downloads__list">
               {downloadFiles.map((file) => <li key={file.id} className="product-download-file">
                 <div className="product-download-file__details"><strong>{file.filename}</strong><span>{file.supportedSystems.join(" · ")} · {fileSize(file.bytes)}</span></div>
@@ -182,19 +182,19 @@ export function ProductPage() {
           <button className={`button button--outline button--wide ${saved ? "is-saved" : ""}`} type="button" onClick={() => void toggle(product.id)} aria-pressed={saved}>
             <Heart size={17} fill={saved ? "currentColor" : "none"} />{saved ? "Saved to wishlist" : "Add to wishlist"}
           </button>
-          {wishlistError && <p className="form-alert form-alert--error" role="alert">Wishlist could not be updated: {wishlistError}</p>}
-          <div className="distribution-note"><span className="distribution-mark"><ExternalLink size={18} /></span><div><strong>{product.distributionType === "external-checkout" ? "Publisher checkout and delivery" : product.distributionType === "softish-hosted" ? "Private Softish distribution" : "Store listing only"}</strong><p>{product.distributionType === "external-checkout" ? "The publisher’s Gumroad page handles payment, receipts and paid download delivery. Softish does not synchronize purchase history." : product.distributionType === "softish-hosted" ? "Product files stay private. A short-lived link is created only after authorized access. Softish checks file format and integrity metadata, but does not scan files for malware; only install software from publishers you trust." : "Softish does not host or offer customer downloads for this listing."}</p></div></div>
+          {wishlistError && <p className="form-alert form-alert--error" role="alert">We couldn’t update your wishlist: {wishlistError}</p>}
+          <div className="distribution-note"><span className="distribution-mark"><ExternalLink size={18} /></span><div><strong>{product.distributionType === "external-checkout" ? "Checkout and download on Gumroad" : product.distributionType === "softish-hosted" ? "Private download from Softish" : "Listing only"}</strong><p>{product.distributionType === "external-checkout" ? "The publisher’s Gumroad page takes payment, sends the receipt and provides the paid download. Softish doesn’t import that purchase into your account." : product.distributionType === "softish-hosted" ? "The files are kept private. After access is checked, Softish gives you a short-lived download link. File checks don’t include a malware scan, so only install software from publishers you trust." : "This page has product information, but no download is available through Softish."}</p></div></div>
           <dl className="product-facts">
             <div><dt>Publisher</dt><dd>{product.developer}</dd></div>
             <div><dt>Category</dt><dd>{category}</dd></div>
-            <div><dt>Operating systems</dt><dd>{product.operatingSystems.join(", ") || "Not provided"}</dd></div>
-            <div><dt>Version</dt><dd>{product.version || "Not provided"}</dd></div>
+            <div><dt>Works on</dt><dd>{product.operatingSystems.join(", ") || "Not listed"}</dd></div>
+            <div><dt>Version</dt><dd>{product.version || "Not listed"}</dd></div>
             <div><dt>License</dt><dd>{product.license} · {licenseLabel(product)}</dd></div>
             {product.systemRequirements && <div><dt>System requirements</dt><dd>{product.systemRequirements}</dd></div>}
             <div><dt>Added</dt><dd><time dateTime={product.dateAdded}>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(product.dateAdded))}</time></dd></div>
           </dl>
           {product.officialWebsite && <a className="official-site-link" href={product.officialWebsite} target="_blank" rel="noreferrer">Visit publisher website <ArrowUpRight size={16} /></a>}
-          <p className="detail-caveat">Details and file format are checked against Softish’s listing requirements. Publishers remain responsible for their products and distribution rights; Softish does not malware-scan submitted files.</p>
+          <p className="detail-caveat">Publishers provide the product details and remain responsible for their files and distribution rights. Softish checks file formats, but doesn’t scan uploads for malware.</p>
         </aside>
       </div>
     </main>

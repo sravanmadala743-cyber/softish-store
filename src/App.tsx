@@ -40,7 +40,7 @@ function RequireAuth() {
   const { configured, ready, user } = useAuth();
   const location = useLocation();
   if (!configured) return <Navigate to="/auth" replace state={{ from: location }} />;
-  if (!ready) return <main className="auth-loading"><span className="loading-indicator" />Restoring your secure session…</main>;
+  if (!ready) return <main className="auth-loading"><span className="loading-indicator" />Getting your account ready…</main>;
   if (!user) return <Navigate to="/auth" replace state={{ from: location }} />;
   return <Outlet />;
 }
@@ -57,7 +57,7 @@ function StorefrontLayout() {
 }
 
 function AppRoutes() {
-  return <Suspense fallback={<main className="auth-loading" role="status"><span className="loading-indicator" />Loading the Softish Store…</main>}><Routes>
+  return <Suspense fallback={<main className="auth-loading" role="status"><span className="loading-indicator" />Opening the store…</main>}><Routes>
     <Route path="/auth" element={<AuthEntry />} />
     <Route path="/auth/callback" element={<AuthCallbackPage />} />
     <Route path="/auth/reset" element={<PasswordUpdatePage />} />

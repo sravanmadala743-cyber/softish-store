@@ -103,17 +103,17 @@ export function HomePage() {
     <main className="store-home">
       <section className="home-hero page-frame">
         <div className="hero-copy">
-          <span className="eyebrow eyebrow--rule">Softish Store · PC games & software</span>
-          <h1>Discover your<br /><span>next favourite.</span></h1>
-          <p className="hero-description">Games, creative tools and powerful software. All in one place.</p>
+          <span className="eyebrow eyebrow--rule">Games and software for your PC</span>
+          <h1>Find something<br /><span>worth keeping.</span></h1>
+          <p className="hero-description">Games for your downtime, useful tools for your day, and plenty to explore in between.</p>
           <div className="hero-actions">
-            <Link className="button button--primary" to="/discover">Explore the store <ArrowRight size={17} /></Link>
-            <Link className="button button--quiet" to="/publish">Publish your software <ArrowUpRight size={16} /></Link>
+            <Link className="button button--primary" to="/discover">Browse the store <ArrowRight size={17} /></Link>
+            <Link className="button button--quiet" to="/publish">Have something to share? <ArrowUpRight size={16} /></Link>
           </div>
-          <p className="hero-note">Public listings appear after server-side file format and product checks.</p>
+          <p className="hero-note">Every listing comes from its publisher and passes file and product checks before it appears.</p>
         </div>
         <div className="game-banner-panel" aria-label="Discover games on Softish">
-          <div className="game-banner-panel__heading"><span>Game discovery</span><Link to="/games">All games <ArrowUpRight size={14} /></Link></div>
+          <div className="game-banner-panel__heading"><span>Pick your next game</span><Link to="/games">Browse games <ArrowUpRight size={14} /></Link></div>
           <div className="game-banner-grid">
             {gameBanners.map((banner, index) => (
               <Link
@@ -127,35 +127,35 @@ export function HomePage() {
               </Link>
             ))}
           </div>
-          <div className="game-banner-panel__foot"><Gamepad2 size={15} /><span>Games by independent publishers and studios</span><Link to="/publish">Publish a game <ArrowRight size={14} /></Link></div>
+          <div className="game-banner-panel__foot"><Gamepad2 size={15} /><span>New worlds, made by people who love making games</span><Link to="/publish">Share your game <ArrowRight size={14} /></Link></div>
         </div>
       </section>
 
       <ScrollReveal><section className="store-shelf page-frame" aria-labelledby="recent-heading">
         <div className="section-heading">
-          <div><span className="eyebrow">From the catalogue</span><h2 id="recent-heading">Recently added</h2></div>
-          <Link className="text-link" to="/discover">Browse all listings <ArrowRight size={16} /></Link>
+          <div><span className="eyebrow">Fresh from the catalogue</span><h2 id="recent-heading">Just added</h2></div>
+          <Link className="text-link" to="/discover">See everything <ArrowRight size={16} /></Link>
         </div>
         {error ? <div className="catalog-error" role="alert"><strong>The catalogue is temporarily unavailable.</strong><p>{error}</p></div> : loading ? <ProductGridSkeleton /> : recent.length ? <ProductGrid items={recent} variant="mixed" /> : (
           <div className="catalog-welcome">
             <div className="catalog-welcome__mark"><Sparkles size={25} strokeWidth={1.5} aria-hidden="true" /></div>
-            <div><span className="eyebrow">The first shelf is being prepared</span><h3>We’re welcoming our first publishers.</h3><p>There are no listings yet. Submit a real game or application; it appears after its files and product details pass automated checks.</p></div>
-            <Link className="button button--primary" to="/publish">Publish a product <ArrowRight size={16} /></Link>
+            <div><span className="eyebrow">A little room on the shelf</span><h3>We’re waiting for the first great find.</h3><p>There aren’t any public listings yet. If you’ve made a game or app, you can be among the first to share it here.</p></div>
+            <Link className="button button--primary" to="/publish">Share your work <ArrowRight size={16} /></Link>
           </div>
         )}
       </section></ScrollReveal>
 
       <ScrollReveal><section className="softy-welcome-strip page-frame" aria-label="A welcome from Softy">
         <SoftyPortrait className="softy-welcome-strip__image" alt="Softy, the Softish mascot, hugging a pink heart" />
-        <div><span className="eyebrow">A little hello from Softy</span><h2>There’s a heart behind the store.</h2><p>Our curious little mascot is always nearby. Search “Softy” to discover the story of how he found his home.</p></div>
+        <div><span className="eyebrow">A hello from Softy</span><h2>He’s made himself at home.</h2><p>Softy is our little green dinosaur with the pink heart. Search “Softy” to read how he found his way here.</p></div>
       </section></ScrollReveal>
 
-      <ScrollReveal><CategoryShelf title="Find a game for your kind of play." intro="Browse by genre, from quick sessions to worlds that stay with you." to="/games" categories={gameCategories} tone="games" /></ScrollReveal>
-      <ScrollReveal><CategoryShelf title="Tools for the things you make." intro="Explore software for creative work, development and everyday tasks." to="/software" categories={softwareCategories} tone="software" /></ScrollReveal>
+      <ScrollReveal><CategoryShelf title="What do you feel like playing?" intro="Pick a genre and see where it takes you." to="/games" categories={gameCategories} tone="games" /></ScrollReveal>
+      <ScrollReveal><CategoryShelf title="Find the right tool for the job." intro="Browse apps for making, building, organising and everything in between." to="/software" categories={softwareCategories} tone="software" /></ScrollReveal>
 
       <ScrollReveal><section className="indie-banner page-frame">
-        <div className="indie-banner__copy"><span className="eyebrow eyebrow--light">For independent creators</span><h2>Independent work<br /><span>deserves a place.</span></h2><p>Softish welcomes game makers and software publishers. Submissions stay private while automated checks run.</p></div>
-        {indie.length ? <div className="indie-banner__list"><span>Indie games on Softish</span><ProductGrid items={indie} variant="games" /></div> : <div className="indie-banner__action"><span>Build something worth sharing?</span><Link className="button button--light" to="/publish">Publish your software <ArrowRight size={16} /></Link></div>}
+        <div className="indie-banner__copy"><span className="eyebrow eyebrow--light">Made independently</span><h2>Small teams make<br /><span>big things.</span></h2><p>Softish is a place for independent game makers and software creators to put their work in front of new people.</p></div>
+        {indie.length ? <div className="indie-banner__list"><span>Indie games on Softish</span><ProductGrid items={indie} variant="games" /></div> : <div className="indie-banner__action"><span>Working on something of your own?</span><Link className="button button--light" to="/publish">Tell us about it <ArrowRight size={16} /></Link></div>}
       </section></ScrollReveal>
     </main>
   );

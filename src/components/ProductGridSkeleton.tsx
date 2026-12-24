@@ -9,7 +9,7 @@ export function ProductGridSkeleton({ count = 4 }: { count?: number }) {
           <i className="product-skeleton__copy" />
         </article>
       ))}
-      <span className="sr-only">Loading approved products…</span>
+      <span className="sr-only">Finding products…</span>
     </div>
   );
 }

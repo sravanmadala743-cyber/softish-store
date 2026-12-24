@@ -20,17 +20,17 @@ async function responseError(error: unknown) {
       } catch { /* Fall through to the SDK error message. */ }
     }
   }
-  return error instanceof Error ? error.message : "The report could not be loaded.";
+  return error instanceof Error ? error.message : "We couldn’t load the report.";
 }
 
 export function AdsenseReportingPanel() {
   const [report, setReport] = useState<AdsenseReport | null>(null);
-  const [message, setMessage] = useState("Reports require an approved AdSense account and server-side reporting credentials.");
+  const [message, setMessage] = useState("Reports will appear once the AdSense account is approved and reporting access is set up.");
   const [loading, setLoading] = useState(false);
 
   async function loadReport() {
     if (!supabase) {
-      setMessage("Supabase is not configured for this environment.");
+      setMessage("The reporting service isn’t connected in this environment.");
       return;
     }
     setLoading(true);
@@ -45,7 +45,7 @@ export function AdsenseReportingPanel() {
       const result = data as Partial<AdsenseReport> | null;
       if (!result || typeof result.estimatedEarnings !== "string" || typeof result.impressions !== "number" || typeof result.clicks !== "number") {
         setReport(null);
-        setMessage("The reporting service returned an incomplete response.");
+        setMessage("The reporting service didn’t send back all the details.");
         return;
       }
       setReport(result as AdsenseReport);
@@ -58,8 +58,8 @@ export function AdsenseReportingPanel() {
   }
 
   return <section className="adsense-report-panel" aria-labelledby="adsense-report-heading">
-    <div className="adsense-report-panel__header"><span className="adsense-report-panel__icon"><BarChart3 size={18} aria-hidden="true" /></span><div><span className="eyebrow">Advertising</span><h2 id="adsense-report-heading">AdSense performance</h2><p>Read-only figures returned by Google’s reporting API. No estimates are shown until the owner account is connected.</p></div></div>
-    <button className="button button--outline button--small" type="button" disabled={loading} onClick={() => void loadReport()}>{loading ? <LoaderCircle size={14} className="spin" /> : <RefreshCw size={14} />}{loading ? "Loading report…" : report ? "Refresh report" : "Load 30-day report"}</button>
+    <div className="adsense-report-panel__header"><span className="adsense-report-panel__icon"><BarChart3 size={18} aria-hidden="true" /></span><div><span className="eyebrow">Advertising</span><h2 id="adsense-report-heading">AdSense performance</h2><p>These figures come straight from Google. Nothing is shown until the owner account and reporting access are connected.</p></div></div>
+    <button className="button button--outline button--small" type="button" disabled={loading} onClick={() => void loadReport()}>{loading ? <LoaderCircle size={14} className="spin" /> : <RefreshCw size={14} />}{loading ? "Getting the report…" : report ? "Refresh report" : "Get the last 30 days"}</button>
     {report ? <div className="adsense-report-metrics" aria-live="polite">
       <article><span>Estimated earnings · {report.range}</span><strong>{report.estimatedEarnings}{report.currency ? ` ${report.currency}` : " · account currency"}</strong></article>
       <article><span>Impressions</span><strong>{new Intl.NumberFormat().format(report.impressions)}</strong></article>

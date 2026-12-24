@@ -18,11 +18,11 @@ function GitHubMark() {
 }
 
 function friendlyError(error: unknown) {
-  if (!(error instanceof Error)) return "We could not complete that request. Please try again.";
-  if (/provider.*(not enabled|not found|unsupported)/i.test(error.message)) return "This sign-in provider is not configured in Supabase yet. An administrator must enable it before it can be used.";
+  if (!(error instanceof Error)) return "That didn’t work. Please try again.";
+  if (/provider.*(not enabled|not found|unsupported)/i.test(error.message)) return "This sign-in option hasn’t been set up yet. Please try another way to sign in.";
   if (/invalid login credentials/i.test(error.message)) return "The email or password is incorrect.";
   if (/email not confirmed/i.test(error.message)) return "Please verify your email using the link we sent before signing in.";
-  if (/password should be at least/i.test(error.message)) return "Use a longer password. Supabase currently requires at least 6 characters.";
+  if (/password should be at least/i.test(error.message)) return "Choose a password with at least 6 characters.";
   return error.message;
 }
 
@@ -78,33 +78,33 @@ export function AuthPage() {
       <section className="auth-panel" aria-labelledby="auth-title">
         <Brand className="auth-brand" to="/auth" label="Softish Store sign in" />
         <span className="eyebrow eyebrow--rule">Everything digital. One destination.</span>
-        <h1 id="auth-title">{mode === "signup" ? "Make room for discovery." : mode === "reset" ? "Get back to your account." : "A better place to find digital things."}</h1>
-        <p className="auth-intro">Sign in to explore the marketplace, save products and publish software.</p>
+        <h1 id="auth-title">{mode === "signup" ? "Come on in." : mode === "reset" ? "Let’s get you back in." : "Good to see you."}</h1>
+        <p className="auth-intro">{mode === "signup" ? "Make an account to save games and apps or share something you’ve made." : mode === "reset" ? "Enter your email and we’ll send a password reset link if there’s an account for it." : "Sign in to pick up where you left off, save a few finds or share your own work."}</p>
 
-        {!configured ? <div className="integration-message" role="alert"><strong>Authentication is not configured.</strong><p>Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> to a local <code>.env</code>, or set the corresponding GitHub Actions repository variables for deployment. No account flow can run until a Supabase project is connected.</p></div> : <>
-          {mode !== "reset" && <div className="auth-providers" aria-label="Sign in options">
+        {!configured ? <div className="integration-message" role="alert"><strong>Sign-in isn’t ready here yet.</strong><p>This version of Softish isn’t connected to its account service, so you can’t sign in or create an account right now. If you’re setting up a local copy, add the Supabase project URL and publishable key to your local <code>.env</code>.</p></div> : <>
+          {mode !== "reset" && <div className="auth-providers" aria-label="Ways to sign in">
             <button type="button" className="auth-provider" onClick={() => void handleOAuth("google")} disabled={busy}><GoogleMark /> Continue with Google</button>
             <button type="button" className="auth-provider" onClick={() => void handleOAuth("github")} disabled={busy}><GitHubMark /> Continue with GitHub</button>
           </div>}
-          {mode !== "reset" && <div className="auth-divider"><span />or use email<span /></div>}
+          {mode !== "reset" && <div className="auth-divider"><span />or continue with email<span /></div>}
           <form className="auth-form" onSubmit={(event) => void handleSubmit(event)}>
-            {mode === "signup" && <label>Publisher or display name<input required value={publisherName} onChange={(event) => setPublisherName(event.target.value)} autoComplete="organization" /></label>}
+            {mode === "signup" && <label>Your name or studio<input required value={publisherName} onChange={(event) => setPublisherName(event.target.value)} autoComplete="organization" /></label>}
             <label>Email address<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
             {mode !== "reset" && <label>Password<input required type="password" minLength={6} autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} /></label>}
             {error && <p className="form-alert form-alert--error" role="alert">{error}</p>}
             {notice && <p className="form-alert form-alert--success" role="status">{notice}</p>}
-            <button className="button button--primary auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "signup" ? "Create account" : mode === "reset" ? "Send reset link" : "Sign in with email"}<Mail size={16} /></button>
+            <button className="button button--primary auth-submit" type="submit" disabled={busy}>{busy ? "One moment…" : mode === "signup" ? "Create account" : mode === "reset" ? "Email me a reset link" : "Sign in"}<Mail size={16} /></button>
           </form>
           <div className="auth-switches">
             {mode === "signin" && <><button type="button" onClick={() => setMode("reset")}>Forgot password?</button><span>New to Softish? <button type="button" onClick={() => setMode("signup")}>Create an account</button></span></>}
             {mode === "signup" && <span>Already have an account? <button type="button" onClick={() => setMode("signin")}>Sign in</button></span>}
             {mode === "reset" && <button type="button" onClick={() => setMode("signin")}>Back to sign in</button>}
           </div>
-          <p className="auth-trust"><ShieldCheck size={14} /> Your session is managed by Supabase Auth. Softish never asks for a provider password.</p>
+          <p className="auth-trust"><ShieldCheck size={14} /> Your sign-in is handled securely. If you use Google or GitHub, your password stays with them.</p>
         </>}
-        <p className="auth-legal">By continuing, you agree to Softish's <Link to="/terms">terms</Link> and <Link to="/privacy">privacy notice</Link>.</p>
+        <p className="auth-legal">By continuing, you agree to Softish’s <Link to="/terms">terms</Link> and <Link to="/privacy">privacy notice</Link>.</p>
       </section>
-      <aside className="auth-aside" aria-hidden="true"><img className="auth-aside__logo" src={storeMark} alt="" width="205" height="205" decoding="async" /><div className="auth-aside__line" /><p>Independent software.<br /><em>Carefully considered.</em></p><small>SOFTISH STORE&nbsp; / &nbsp;{mode === "signup" ? "JOIN" : "ACCESS"}</small></aside>
+      <aside className="auth-aside" aria-hidden="true"><img className="auth-aside__logo" src={storeMark} alt="" width="205" height="205" decoding="async" /><div className="auth-aside__line" /><p>Games and tools<br /><em>made to be shared.</em></p><small>SOFTISH STORE&nbsp; / &nbsp;{mode === "signup" ? "JOIN US" : mode === "reset" ? "ACCOUNT HELP" : "WELCOME BACK"}</small></aside>
     </main>
   );
 }
@@ -120,7 +120,7 @@ export function AuthCallbackPage() {
     sessionStorage.removeItem("softish:return-to");
     navigate(next, { replace: true });
   }, [configured, ready, user, navigate]);
-  return <main className="auth-screen auth-screen--callback"><section className="auth-panel"><Brand className="auth-brand" to="/auth" /><span className="eyebrow eyebrow--rule">Account verification</span><h1>{message ? "Sign in could not be completed." : "Finishing up."}</h1><p className="auth-intro">{!configured ? "Supabase Auth is not configured for this deployment." : message || (ready ? "If you followed an email verification link, your address is now confirmed. Sign in to continue." : "Confirming your secure session with Supabase Auth…")}</p>{ready && !user && <Link className="button button--primary" to="/auth">Continue to sign in</Link>}</section></main>;
+  return <main className="auth-screen auth-screen--callback"><section className="auth-panel"><Brand className="auth-brand" to="/auth" /><span className="eyebrow eyebrow--rule">One moment</span><h1>{message ? "We couldn’t finish signing you in." : "Just checking your sign-in…"}</h1><p className="auth-intro">{!configured ? "Sign-in isn’t set up for this version of the site." : message || (ready ? "Your email is confirmed. Sign in to continue." : "We’re confirming your account with the sign-in provider…")}</p>{ready && !user && <Link className="button button--primary" to="/auth">Back to sign in</Link>}</section></main>;
 }
 
 export function PasswordUpdatePage() {
@@ -137,5 +137,5 @@ export function PasswordUpdatePage() {
     catch (reason) { setError(friendlyError(reason)); }
     finally { setBusy(false); }
   }
-  return <main className="auth-screen auth-screen--callback"><section className="auth-panel"><Brand className="auth-brand" to="/auth" /><span className="eyebrow eyebrow--rule">Password reset</span><h1>Choose a new password.</h1>{!configured ? <p className="auth-intro">Supabase Auth is not configured for this deployment.</p> : ready && !user ? <div className="integration-message"><strong>This reset link is missing or expired.</strong><p>Request another password reset from the sign-in page.</p><Link to="/auth?mode=reset">Request a new link</Link></div> : <form className="auth-form" onSubmit={(event) => void submit(event)}><label>New password<input required minLength={8} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p role="alert" className="form-alert form-alert--error">{error}</p>}{notice && <p role="status" className="form-alert form-alert--success">{notice}</p>}<button className="button button--primary auth-submit" disabled={busy}>{busy ? "Updating…" : "Update password"}<KeyRound size={16} /></button></form>}</section></main>;
+  return <main className="auth-screen auth-screen--callback"><section className="auth-panel"><Brand className="auth-brand" to="/auth" /><span className="eyebrow eyebrow--rule">Password reset</span><h1>Choose a new password.</h1>{!configured ? <p className="auth-intro">Password reset isn’t set up for this version of the site.</p> : ready && !user ? <div className="integration-message"><strong>This link has expired or can’t be used.</strong><p>Ask for a fresh password reset link and try again.</p><Link to="/auth?mode=reset">Send me a new link</Link></div> : <form className="auth-form" onSubmit={(event) => void submit(event)}><label>New password<input required minLength={8} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p role="alert" className="form-alert form-alert--error">{error}</p>}{notice && <p role="status" className="form-alert form-alert--success">{notice}</p>}<button className="button button--primary auth-submit" disabled={busy}>{busy ? "Saving…" : "Save new password"}<KeyRound size={16} /></button></form>}</section></main>;
 }

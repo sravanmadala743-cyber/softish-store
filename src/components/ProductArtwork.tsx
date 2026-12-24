@@ -7,12 +7,12 @@ export function ProductArtwork({ product, variant = "card" }: { product: Product
   }
 
   return (
-    <div className={`product-art product-art--${product.type} product-art--${variant}`} role="img" aria-label={`Publisher artwork has not been supplied for ${product.name}.`}>
+    <div className={`product-art product-art--${product.type} product-art--${variant}`} role="img" aria-label={`No artwork has been added for ${product.name} yet.`}>
       <img src={storeMark} alt="" loading="lazy" />
       <div className="product-art__caption">
-        <span>{product.type === "game" ? "Game listing" : "Software listing"}</span>
+        <span>{product.type === "game" ? "Game" : "Software"}</span>
         <strong>{product.category}</strong>
-        <small>Publisher artwork not supplied</small>
+        <small>Artwork coming from the publisher</small>
       </div>
     </div>
   );

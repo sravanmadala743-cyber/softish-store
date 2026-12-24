@@ -25,9 +25,9 @@ export function SettingsPage() {
     <main className="settings-page page-frame">
       <header className="settings-heading">
         <div>
-          <span className="eyebrow eyebrow--rule">Your Softish space</span>
+          <span className="eyebrow eyebrow--rule">Make it yours</span>
           <h1>Settings</h1>
-          <p>Small adjustments to make browsing feel comfortable. These preferences are saved on this device.</p>
+          <p>Choose how the store moves and how much you see at once. Your choices stay in this browser.</p>
         </div>
         <div className="settings-heading__detail" aria-hidden="true"><MoveDownRight size={19} /><span>STORE<br />PREFERENCES</span></div>
       </header>
@@ -39,11 +39,11 @@ export function SettingsPage() {
 
       {tab === "display" ? (
         <section id="settings-panel-display" className="settings-panel" role="tabpanel" aria-labelledby="settings-tab-display" tabIndex={0}>
-          <div className="settings-panel__heading"><span className="eyebrow">Display preferences</span><h2>A calmer way to browse.</h2><p>Choose how much movement and spacing you want while exploring the catalogue.</p></div>
+          <div className="settings-panel__heading"><span className="eyebrow">Display</span><h2>Set things up your way.</h2><p>Prefer a little motion, or a tighter list? Pick what feels right.</p></div>
           <div className="settings-preference-grid">
             <section className="settings-preference">
               <div className="settings-preference__icon"><MoveDownRight size={18} /></div>
-              <div><h3>Motion</h3><p>Softish uses brief transitions to make navigation and controls easier to follow.</p></div>
+              <div><h3>Motion</h3><p>Choose whether the store uses its short transitions or follows your device setting.</p></div>
               <div className="settings-choice-group" role="group" aria-label="Motion preference">
                 <button type="button" aria-pressed={preferences.motion === "system"} onClick={() => updatePreferences({ motion: "system" })}>Use device setting</button>
                 <button type="button" aria-pressed={preferences.motion === "reduced"} onClick={() => updatePreferences({ motion: "reduced" })}>Reduce motion</button>
@@ -58,21 +58,21 @@ export function SettingsPage() {
               </div>
             </section>
           </div>
-          <p className="settings-local-note"><CheckCircle2 size={15} /> Your choices apply immediately and stay in this browser. Your account, wishlist and publisher data are unchanged.</p>
+          <p className="settings-local-note"><CheckCircle2 size={15} /> Changes take effect right away and are saved in this browser.</p>
         </section>
       ) : (
         <section id="settings-panel-account" className="settings-panel" role="tabpanel" aria-labelledby="settings-tab-account" tabIndex={0}>
-          <div className="settings-panel__heading"><span className="eyebrow">Account and services</span><h2>Your Softish account.</h2><p>Manage your profile, products and purchases from the account workspace.</p></div>
+          <div className="settings-panel__heading"><span className="eyebrow">Account</span><h2>Everything in one place.</h2><p>Go to your account, publisher work or purchase records from here.</p></div>
           <section className="settings-account-card">
             <div className="settings-account-card__mark"><UserRound size={21} /></div>
-            <div><span className="eyebrow">Signed in as</span><h3>{user?.email ?? "Softish member"}</h3><p>{user?.user_metadata.publisher_name ?? "Personal account"}</p></div>
-            <span className={`verification-pill ${user?.email_confirmed_at ? "is-verified" : ""}`}>{user?.email_confirmed_at ? <><CheckCircle2 size={14} /> Verified</> : "Verification pending"}</span>
+            <div><span className="eyebrow">You’re signed in as</span><h3>{user?.email ?? "Softish member"}</h3><p>{user?.user_metadata.publisher_name ?? "Personal account"}</p></div>
+            <span className={`verification-pill ${user?.email_confirmed_at ? "is-verified" : ""}`}>{user?.email_confirmed_at ? <><CheckCircle2 size={14} /> Email confirmed</> : "Please confirm your email"}</span>
           </section>
           <div className="settings-link-list">
             <Link to="/account"><span><strong>Account details</strong><small>Profile information and sign-out.</small></span><ArrowRight size={17} /></Link>
-            <Link to="/publisher"><span><strong>Publisher workspace</strong><small>Manage submissions and releases.</small></span><ArrowRight size={17} /></Link>
-            <Link to="/purchases"><span><strong>Purchases</strong><small>Review your purchase records.</small></span><ArrowRight size={17} /></Link>
-            <Link to="/privacy"><span><strong>Privacy information</strong><small>Read how Softish handles account data.</small></span><ArrowRight size={17} /></Link>
+            <Link to="/publisher"><span><strong>Publisher dashboard</strong><small>Manage your submissions and releases.</small></span><ArrowRight size={17} /></Link>
+            <Link to="/purchases"><span><strong>Purchases</strong><small>See purchase records held by Softish.</small></span><ArrowRight size={17} /></Link>
+            <Link to="/privacy"><span><strong>Privacy</strong><small>See what information Softish stores.</small></span><ArrowRight size={17} /></Link>
           </div>
         </section>
       )}

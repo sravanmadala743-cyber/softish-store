@@ -9,7 +9,7 @@ import { normalizeGumroadProductUrl } from "../lib/externalCheckout";
 function priceText(product: Product) {
   if (product.price.kind === "free") return "Free";
   if (product.price.kind === "paid") {
-    if (product.price.amount === null) return "Paid · price at Gumroad";
+    if (product.price.amount === null) return "Price on Gumroad";
     return new Intl.NumberFormat(undefined, { style: "currency", currency: product.price.currency }).format(product.price.amount);
   }
   return "Price not listed";

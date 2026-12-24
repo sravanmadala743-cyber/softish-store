@@ -14,14 +14,14 @@ export function WhyAdsPage() {
         <h1 id="why-ads-heading">Hey! I’m Softy.<Heart size={27} fill="currentColor" aria-label="with love" /></h1>
         <p className="why-ads-lead">Ever wondered why you might see an advertisement on Softish?</p>
         <p>Softish is a place to discover games, creative tools and useful software from people who make them. Keeping a marketplace running takes servers, storage, bandwidth and security, and those things cost money.</p>
-        <p>Carefully placed advertising can help support those running costs while we work to keep the marketplace accessible to creators. Advertising income is never guaranteed, and we can’t promise that any particular ad view will pay for a specific upgrade. If revenue does come in, it may help us improve infrastructure and the experience over time.</p>
-        <p>Ads are labelled and kept away from sign-in, publishing, payment and download steps. You never need to click or watch an ad to use a download. An ad’s appearance does not mean Softish has reviewed or endorsed the advertiser, and an ad may not be relevant to you.</p>
-        <p className="why-ads-promise"><ShieldCheck size={18} aria-hidden="true" /><span>Softish remains a marketplace first. Ads should be limited, recognisable and separate from real product listings.</span></p>
-        <p className="why-ads-thanks">Thanks for helping Softish grow, at your own pace.</p>
+        <p>Carefully placed ads may help with those running costs and help keep the store open to creators. Ad income isn’t guaranteed, and a particular ad won’t necessarily pay for a particular improvement. If there is revenue, we may put it toward infrastructure and making the store better over time.</p>
+        <p>If ads appear, they’ll be labelled and kept away from sign-in, publishing, payments and downloads. You never have to click or watch one to get a download. An ad doesn’t mean Softish has checked or recommends the advertiser, and it may not be relevant to you.</p>
+        <p className="why-ads-promise"><ShieldCheck size={18} aria-hidden="true" /><span>The store comes first. Ads should stay limited, easy to recognise and separate from actual product listings.</span></p>
+        <p className="why-ads-thanks">Thanks for being here while Softish grows.</p>
         <p className="why-ads-signoff">With love,<br /><strong>Softy</strong> <Heart size={15} fill="currentColor" aria-hidden="true" /></p>
       </div>
     </section>
-    <p className="why-ads-disclosure">Advertisements are supplied by third parties. Softish does not guarantee their relevance or endorse the advertised products. Advertising is not required to browse or access downloads.</p>
+    <p className="why-ads-disclosure">Ads come from third parties. Softish doesn’t promise they’ll be relevant and doesn’t endorse the products shown. Ads aren’t required to browse the store or download a product.</p>
   </main>;
 }
 

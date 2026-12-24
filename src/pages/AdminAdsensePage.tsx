@@ -25,16 +25,16 @@ export function AdminAdsensePage() {
       } catch {
         if (!active) return;
         setAuthorized(false);
-        setError("Could not verify the administrator role. Try again after checking the connection.");
+        setError("We couldn’t confirm your administrator access. Check your connection and try again.");
       }
     })();
     return () => { active = false; };
   }, [user]);
 
   return <main className="dashboard-page page-frame admin-adsense-page">
-    <Link className="back-link" to="/admin"><ArrowLeft size={16} />Moderation queue</Link>
-    <div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Softish operations</span><h1>Advertising reports</h1><p>Private AdSense reporting data for authorized administrators.</p></div><span className="admin-seal"><LockKeyhole size={16} /> Database role protected</span></div>
-    {authorized === null ? <p className="loading-state" role="status">Checking administrator access…</p> : authorized ? <AdsenseReportingPanel /> : <div className="catalog-error" role="alert"><strong>Administrator access required.</strong><p>{error || "Your account does not have the database-assigned Softish administrator role."}</p></div>}
+    <Link className="back-link" to="/admin"><ArrowLeft size={16} />Product reviews</Link>
+    <div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Administrator workspace</span><h1>Advertising reports</h1><p>AdSense figures are only visible to authorized administrators.</p></div><span className="admin-seal"><LockKeyhole size={16} /> Admin only</span></div>
+    {authorized === null ? <p className="loading-state" role="status">Checking your access…</p> : authorized ? <AdsenseReportingPanel /> : <div className="catalog-error" role="alert"><strong>This page is for administrators.</strong><p>{error || "Your account doesn’t have access to these reports."}</p></div>}
   </main>;
 }
 
