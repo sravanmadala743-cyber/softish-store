@@ -9,6 +9,9 @@ import { ProductGrid } from "../components/ProductGrid";
 import { SoftyPortrait } from "../components/SoftyPortrait";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useProducts } from "../state/productContext";
+import actionBannerArt from "../assets/game-banners/action-storm.jpg";
+import adventureBannerArt from "../assets/game-banners/adventure-forest.jpg";
+import indieBannerArt from "../assets/game-banners/indie-lake.jpg";
 
 type BrowseCategory = { name: string; to: string; icon: LucideIcon };
 
@@ -70,6 +73,11 @@ export function HomePage() {
   const fallbackGenres = ["Action", "Adventure", "Indie"]
     .filter((genre) => !artworkGames.some((product) => product.category === genre))
     .slice(0, 3 - artworkGames.length);
+  const fallbackBannerArt: Record<string, string> = {
+    action: actionBannerArt,
+    adventure: adventureBannerArt,
+    indie: indieBannerArt,
+  };
   const gameBanners = [
     ...artworkGames.map((product) => ({
       key: product.id,
@@ -111,7 +119,7 @@ export function HomePage() {
                 to={banner.to}
                 key={banner.key}
               >
-                {banner.artworkUrl && <img src={banner.artworkUrl} alt="" loading="lazy" />}
+                <img src={banner.artworkUrl ?? fallbackBannerArt[banner.style]} alt="" loading={index === 0 ? "eager" : "lazy"} decoding="async" />
                 <span className="game-banner-tile__copy"><small>{banner.eyebrow}</small><strong>{banner.title}</strong></span>
                 <ArrowUpRight className="game-banner-tile__arrow" size={17} aria-hidden="true" />
               </Link>
