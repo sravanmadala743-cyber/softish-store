@@ -17,6 +17,7 @@ const AdminModerationPage = lazy(() => import("./pages/PublisherPages").then((mo
 const AdminAdsensePage = lazy(() => import("./pages/AdminAdsensePage").then((module) => ({ default: module.AdminAdsensePage })));
 const PublisherDashboardPage = lazy(() => import("./pages/PublisherPages").then((module) => ({ default: module.PublisherDashboardPage })));
 const PublisherSubmissionPage = lazy(() => import("./pages/PublisherPages").then((module) => ({ default: module.PublisherSubmissionPage })));
+const PublisherReleasesPage = lazy(() => import("./pages/PublisherReleasesPage").then((module) => ({ default: module.PublisherReleasesPage })));
 const CatalogPage = lazy(() => import("./pages/CatalogPage").then((module) => ({ default: module.CatalogPage })));
 const HomePage = lazy(() => import("./pages/HomePage").then((module) => ({ default: module.HomePage })));
 const InfoPage = lazy(() => import("./pages/InfoPage").then((module) => ({ default: module.InfoPage })));
@@ -77,6 +78,7 @@ function AppRoutes() {
       <Route path="/purchases" element={<PurchasesPage />} />
       <Route path="/publish" element={<PublisherSubmissionPage />} />
       <Route path="/publisher" element={<PublisherDashboardPage />} />
+      <Route path="/publisher/releases/:productId" element={<PublisherReleasesPage />} />
       <Route path="/publisher/payments" element={<PublisherPaymentsPage />} />
       <Route path="/publisher/payments/gumroad-guide" element={<ExternalCheckoutGuidePage />} />
       <Route path="/publisher/payments/cashfree-guide" element={<ExternalCheckoutGuidePage />} />

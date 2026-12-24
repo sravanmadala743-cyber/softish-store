@@ -35,7 +35,7 @@ type Submission = {
   rejection_reason: string | null; created_at: string; updated_at: string;
 };
 type ArtworkKind = "banner" | "icon" | "screenshot";
-type FileKind = "distribution" | ArtworkKind;
+type FileKind = "distribution" | "patch" | ArtworkKind;
 type SubmittedFile = {
   id: string; submission_id: string; original_filename: string; storage_path: string;
   storage_provider: "supabase" | "b2"; storage_etag: string | null;
@@ -80,6 +80,7 @@ function fileIntegrityLabel(file: SubmittedFile) {
 
 function fileKindLabel(kind: FileKind) {
   if (kind === "distribution") return "Distribution file";
+  if (kind === "patch") return "Incremental patch";
   if (kind === "banner") return "Store banner";
   if (kind === "icon") return "Product icon";
   return "Screenshot";
@@ -683,7 +684,19 @@ function SubmissionEditor({ submission, onSaved }: { submission: Submission; onS
 export function PublisherDashboardPage() {
   const { submissions, files, loading, error, refresh, setError } = useSubmissionRecords();
   const [busyId, setBusyId] = useState("");
+  const [productIds, setProductIds] = useState<Record<string, string>>({});
   useDocumentTitle("Publisher dashboard");
+  useEffect(() => {
+    const approvedIds = submissions.filter((item) => item.status === "approved").map((item) => item.id);
+    if (!supabase || approvedIds.length === 0) return;
+    let active = true;
+    void supabase.from("products").select("id,submission_id").eq("pricing_status", "free").in("submission_id", approvedIds)
+      .then(({ data }) => {
+        if (!active) return;
+        setProductIds(Object.fromEntries((data ?? []).map((item) => [item.submission_id, item.id])));
+      });
+    return () => { active = false; };
+  }, [submissions]);
   async function withdraw(id: string) {
     if (!supabase) return;
     setBusyId(id); setError("");
@@ -697,7 +710,7 @@ export function PublisherDashboardPage() {
       const attachedFiles = files.filter((file) => file.submission_id === submission.id);
       const distributionFiles = attachedFiles.filter((file) => file.file_kind === "distribution");
       const attachedArtwork = attachedFiles.filter((file) => file.file_kind !== "distribution");
-      return <article className="submission-card" key={submission.id}><div className="submission-card__top"><div><span className="eyebrow">{submission.product_type === "game" ? "Game" : "Software"} · Submitted {displayDate(submission.created_at)}</span><h2>{submission.product_name}</h2><p>{submission.publisher_name} · {submission.category}</p></div><span className={`status-pill status-pill--${submission.status}`}>{statusLabel(submission.status)}</span></div><div className="submission-card__meta"><span>{distributionFiles.length} distribution {distributionFiles.length === 1 ? "file" : "files"}{attachedArtwork.length ? ` · ${attachedArtwork.length} image${attachedArtwork.length === 1 ? "" : "s"} attached` : ""}</span><span>Updated {displayDate(submission.updated_at)}</span><span>{submission.official_website ? <a href={submission.official_website} target="_blank" rel="noreferrer">Official website <ArrowUpRight size={12} /></a> : "No public website supplied"}</span></div>{attachedFiles.length > 0 && <div className="submission-file-list">{attachedFiles.map((file) => <span key={file.id}>{file.file_kind === "distribution" ? <FileArchive size={14} /> : <ImageIcon size={14} />}{file.file_kind === "distribution" ? "" : `${fileKindLabel(file.file_kind)} · `}{file.original_filename}<small>{readableSize(file.byte_size)} · {file.file_kind !== "distribution" ? "private until checks pass" : fileValidationLabel(file)}</small></span>)}</div>}{submission.rejection_reason && <div className="rejection-note"><strong>Review note</strong><p>{submission.rejection_reason}</p></div>}{["draft", "uploading", "rejected"].includes(submission.status) && <><Link className="text-link submission-continue" to={"/publish?draft=" + submission.id}>Continue this submission <ArrowRight size={14} /></Link><SubmissionEditor submission={submission} onSaved={() => void refresh()} /></>}{submission.status === "pending_review" && <button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void withdraw(submission.id)}>{busyId === submission.id ? "Withdrawing…" : "Withdraw pending submission"}</button>}</article>;
+      return <article className="submission-card" key={submission.id}><div className="submission-card__top"><div><span className="eyebrow">{submission.product_type === "game" ? "Game" : "Software"} · Submitted {displayDate(submission.created_at)}</span><h2>{submission.product_name}</h2><p>{submission.publisher_name} · {submission.category}</p></div><span className={`status-pill status-pill--${submission.status}`}>{statusLabel(submission.status)}</span></div><div className="submission-card__meta"><span>{distributionFiles.length} distribution {distributionFiles.length === 1 ? "file" : "files"}{attachedArtwork.length ? ` · ${attachedArtwork.length} image${attachedArtwork.length === 1 ? "" : "s"} attached` : ""}</span><span>Updated {displayDate(submission.updated_at)}</span><span>{submission.official_website ? <a href={submission.official_website} target="_blank" rel="noreferrer">Official website <ArrowUpRight size={12} /></a> : "No public website supplied"}</span></div>{attachedFiles.length > 0 && <div className="submission-file-list">{attachedFiles.map((file) => <span key={file.id}>{file.file_kind === "distribution" ? <FileArchive size={14} /> : <ImageIcon size={14} />}{file.file_kind === "distribution" ? "" : `${fileKindLabel(file.file_kind)} · `}{file.original_filename}<small>{readableSize(file.byte_size)} · {file.file_kind !== "distribution" ? "private until checks pass" : fileValidationLabel(file)}</small></span>)}</div>}{submission.rejection_reason && <div className="rejection-note"><strong>Review note</strong><p>{submission.rejection_reason}</p></div>}{submission.status === "approved" && productIds[submission.id] && <Link className="text-link submission-continue" to={`/publisher/releases/${productIds[submission.id]}`}>Manage release channels <ArrowRight size={14} /></Link>}{["draft", "uploading", "rejected"].includes(submission.status) && <><Link className="text-link submission-continue" to={"/publish?draft=" + submission.id}>Continue this submission <ArrowRight size={14} /></Link><SubmissionEditor submission={submission} onSaved={() => void refresh()} /></>}{submission.status === "pending_review" && <button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void withdraw(submission.id)}>{busyId === submission.id ? "Withdrawing…" : "Withdraw pending submission"}</button>}</article>;
     })}</div>}
   </main>;
 }

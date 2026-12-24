@@ -72,8 +72,15 @@ export function createB2Client(config: B2Configuration) {
 
 export async function createB2MultipartUpload(client: S3Client, config: B2Configuration, input: {
   objectKey: string; filename: string; size: number; ownerId: string; submissionId: string; sessionId: string;
+  fileKind?: "distribution" | "patch";
 }) {
-  const type = b2DistributionType(input.filename);
+  const fileKind = input.fileKind ?? "distribution";
+  const type = fileKind === "patch"
+    ? (input.filename.toLowerCase().endsWith(".pwr") || input.filename.toLowerCase().endsWith(".sig")
+      ? { contentType: "application/octet-stream" }
+      : null)
+    : b2DistributionType(input.filename);
+  if (!type) throw new Error("Butler patch uploads must use .pwr or .sig files.");
   if (!Number.isSafeInteger(input.size) || input.size <= 0 || input.size > config.maxFileBytes) {
     throw new Error(`Files must be between 1 byte and ${formatBytes(config.maxFileBytes)}.`);
   }
@@ -86,6 +93,7 @@ export async function createB2MultipartUpload(client: S3Client, config: B2Config
       "publisher-id": input.ownerId,
       "submission-id": input.submissionId,
       "upload-session-id": input.sessionId,
+      "file-kind": fileKind,
     },
   }));
   if (!response.UploadId) throw new Error("B2 did not return a multipart upload identifier.");
@@ -145,29 +153,35 @@ export async function headB2Object(client: S3Client, config: B2Configuration, ob
 
 export async function validateB2Object(client: S3Client, config: B2Configuration, input: {
   key: string; ownerId: string; submissionId: string; sessionId?: string; filename: string;
-  expectedSize: number; expectedEtag?: string | null;
+  expectedSize: number; expectedEtag?: string | null; fileKind?: "distribution" | "patch";
 }) {
   if (!isOwnedB2ObjectKey(input.key, input.ownerId, input.submissionId)) throw new Error("The B2 object key does not belong to this publisher and submission.");
   const head = await headB2Object(client, config, input.key);
   if (head.Metadata?.["publisher-id"] !== input.ownerId
     || head.Metadata?.["submission-id"] !== input.submissionId
-    || (input.sessionId && head.Metadata?.["upload-session-id"] !== input.sessionId)) {
+    || (input.sessionId && head.Metadata?.["upload-session-id"] !== input.sessionId)
+    || (input.fileKind === "patch" && head.Metadata?.["file-kind"] !== "patch")) {
     throw new Error("The uploaded object metadata does not match its authorized upload session.");
   }
   const byteSize = Number(head.ContentLength ?? 0);
+  if (input.fileKind === "patch") {
+    if (!input.filename.toLowerCase().endsWith(".pwr") && !input.filename.toLowerCase().endsWith(".sig")) {
+      throw new Error("Butler patch files must use .pwr or .sig extensions.");
+    }
+    if (!byteSize || byteSize !== input.expectedSize || !head.ETag || (input.expectedEtag && input.expectedEtag !== head.ETag)
+      || head.ContentType !== "application/octet-stream") {
+      throw new Error("The uploaded Butler artifact does not match its verified upload metadata.");
+    }
+    return { byteSize, contentType: "application/octet-stream", etag: head.ETag };
+  }
   const firstBytes = await readObjectRange(client, config, input.key, 0, Math.min(byteSize - 1, 1024 * 1024 - 1));
   const lastBytes = input.filename.toLowerCase().endsWith(".msix")
     ? await readObjectRange(client, config, input.key, Math.max(0, byteSize - 1024 * 1024), byteSize - 1)
     : new Uint8Array();
   const validated = validateB2DistributionObject({
-    fileName: input.filename,
-    expectedSize: input.expectedSize,
-    actualSize: byteSize,
-    contentType: head.ContentType ?? "",
-    etag: head.ETag ?? "",
-    expectedEtag: input.expectedEtag,
-    firstBytes,
-    lastBytes,
+    fileName: input.filename, expectedSize: input.expectedSize, actualSize: byteSize,
+    contentType: head.ContentType ?? "", etag: head.ETag ?? "", expectedEtag: input.expectedEtag,
+    firstBytes, lastBytes,
   });
   return { byteSize, contentType: validated.contentType, etag: validated.etag };
 }

@@ -32,6 +32,24 @@ type ProductDownloadFile = {
   supportedSystems: string[];
 };
 
+type ProductPatch = {
+  fromVersion: string;
+  toVersion: string;
+  releaseId: string;
+  patchFile: ProductDownloadFile;
+  signatureFile: ProductDownloadFile;
+};
+
+type ProductReleaseChannel = {
+  name: string;
+  releaseId: string | null;
+  version: string;
+  releaseNotes: string;
+  publishedAt: string | null;
+  files: ProductDownloadFile[];
+  patches: ProductPatch[];
+};
+
 function fileSize(bytes: number) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
@@ -44,11 +62,12 @@ export function ProductPage() {
   const product = products.find((item) => item.slug === slug);
   const { contains, toggle, error: wishlistError } = useWishlist();
   const [downloadError, setDownloadError] = useState("");
-  const [downloadManifest, setDownloadManifest] = useState<{ productId: string; files?: ProductDownloadFile[]; error?: string } | null>(null);
+  const [downloadManifest, setDownloadManifest] = useState<{ productId: string; files?: ProductDownloadFile[]; channels?: ProductReleaseChannel[]; error?: string } | null>(null);
   const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
+  const [selectedChannel, setSelectedChannel] = useState("stable");
   const downloadableProductId = product?.price.kind === "free" && product.distributionType === "softish-hosted" ? product.id : null;
   const currentDownloadManifest = downloadableProductId && downloadManifest?.productId === downloadableProductId ? downloadManifest : null;
-  const downloadFiles = currentDownloadManifest?.files ?? [];
+  const manifestFiles = currentDownloadManifest?.files ?? [];
   const downloadFilesLoading = Boolean(downloadableProductId && !currentDownloadManifest);
   const downloadFilesError = currentDownloadManifest?.error ?? "";
   useDocumentTitle(product?.name ?? "Product listing");
@@ -65,14 +84,18 @@ export function ProductPage() {
         if (error) {
           setDownloadManifest({ productId: downloadableProductId, error: error.message });
         } else {
-          setDownloadManifest({ productId: downloadableProductId, files: (data?.files ?? []) as ProductDownloadFile[] });
+          const channels = (data?.channels ?? []) as ProductReleaseChannel[];
+          setDownloadManifest({ productId: downloadableProductId, files: (data?.files ?? []) as ProductDownloadFile[], channels });
+          if (channels.length && !channels.some((entry) => entry.name === selectedChannel)) {
+            setSelectedChannel(channels.some((entry) => entry.name === "stable") ? "stable" : channels[0].name);
+          }
         }
       } catch {
         if (active) setDownloadManifest({ productId: downloadableProductId, error: "The download list could not be loaded. Try again in a moment." });
       }
     })();
     return () => { active = false; };
-  }, [downloadableProductId]);
+  }, [downloadableProductId, selectedChannel]);
 
   if (loading) return <main className="not-found page-frame"><span className="eyebrow">Softish catalogue</span><h1>Loading this listing.</h1><p>Please wait while the approved catalogue is checked.</p></main>;
   if (error) return <main className="not-found page-frame"><span className="eyebrow">Catalogue unavailable</span><h1>We could not load this listing.</h1><p>{error}</p><Link className="button button--primary" to="/discover">Back to Discover <ArrowLeft size={16} /></Link></main>;
@@ -83,13 +106,17 @@ export function ProductPage() {
   const gumroadCheckoutUrl = product.price.kind === "paid"
     ? normalizeGumroadProductUrl(product.externalCheckoutUrl ?? "")
     : null;
+  const downloadChannels = currentDownloadManifest?.channels ?? [];
+  const activeDownloadChannel = downloadChannels.find((entry) => entry.name === selectedChannel)
+    ?? downloadChannels.find((entry) => entry.name === "stable") ?? downloadChannels[0];
+  const downloadFiles = activeDownloadChannel?.files ?? manifestFiles;
 
-  async function downloadFile(fileId: string) {
+  async function downloadFile(fileId: string, releaseId?: string | null, downloadKind: "build" | "patch" | "signature" = "build") {
     if (!product || !supabase) return;
     setDownloadingFileId(fileId); setDownloadError("");
     try {
       const { data, error: requestError } = await supabase.functions.invoke("download-purchased-product", {
-        body: { action: "download", productId: product.id, fileId },
+        body: { action: "download", productId: product.id, fileId, ...(releaseId ? { releaseId } : {}), downloadKind },
       });
       if (requestError) throw requestError;
       const url = data?.file?.url as string | undefined;
@@ -135,18 +162,21 @@ export function ProductPage() {
           {product.price.kind === "free" && product.distributionType === "softish-hosted" && <section className="product-downloads" aria-labelledby="product-downloads-title">
             <div className="product-downloads__heading"><div><span className="eyebrow">Choose a package</span><h2 id="product-downloads-title">Downloads</h2></div><ArrowDownToLine size={19} aria-hidden="true" /></div>
             <p className="product-downloads__intro">Pick the file for your operating system. Each link is authorized when you request it and expires shortly afterward.</p>
+            {downloadChannels.length > 1 && <label className="product-download-channel">Release channel<select aria-label="Release channel" value={activeDownloadChannel?.name ?? selectedChannel} onChange={(event) => setSelectedChannel(event.target.value)}>{downloadChannels.map((entry) => <option key={entry.name} value={entry.name}>{entry.name} · v{entry.version}</option>)}</select></label>}
+            {activeDownloadChannel?.releaseNotes && <p className="product-release-notes"><strong>v{activeDownloadChannel.version}</strong> · {activeDownloadChannel.releaseNotes}</p>}
             {downloadFilesLoading && <p className="product-downloads__state" role="status"><LoaderCircle size={15} className="spin" /> Checking available files…</p>}
             {downloadFilesError && <p className="form-alert form-alert--error" role="alert">{downloadFilesError}</p>}
             {!downloadFilesLoading && !downloadFilesError && downloadFiles.length === 0 && <p className="product-downloads__state">The publisher has not attached a downloadable package.</p>}
             {downloadFiles.length > 0 && <ul className="product-downloads__list">
               {downloadFiles.map((file) => <li key={file.id} className="product-download-file">
                 <div className="product-download-file__details"><strong>{file.filename}</strong><span>{file.supportedSystems.join(" · ")} · {fileSize(file.bytes)}</span></div>
-                <button className="button button--outline button--small" type="button" disabled={downloadingFileId !== null} onClick={() => void downloadFile(file.id)}>
+                <button className="button button--outline button--small" type="button" disabled={downloadingFileId !== null} onClick={() => void downloadFile(file.id, activeDownloadChannel?.releaseId)}>
                   {downloadingFileId === file.id ? <LoaderCircle size={15} className="spin" /> : <ArrowDownToLine size={15} />}
                   {downloadingFileId === file.id ? "Preparing…" : "Download"}
                 </button>
               </li>)}
             </ul>}
+            {activeDownloadChannel?.patches.length ? <section className="product-incremental-updates"><span className="eyebrow">Smaller update downloads</span><h3>Incremental updates</h3><p>These Butler/Wharf patches update an existing install from the listed source version. Use the full package above for a first install or recovery.</p>{activeDownloadChannel.patches.map((patch) => <article key={`${patch.fromVersion}-${patch.toVersion}`} className="product-incremental-patch"><div><strong>v{patch.fromVersion} → v{patch.toVersion}</strong><span>Download both files, then apply them with Butler.</span></div><div className="product-incremental-patch__actions"><button className="button button--outline button--small" type="button" disabled={downloadingFileId !== null} onClick={() => void downloadFile(patch.patchFile.id, patch.releaseId, "patch")}>Download .pwr</button><button className="button button--outline button--small" type="button" disabled={downloadingFileId !== null} onClick={() => void downloadFile(patch.signatureFile.id, patch.releaseId, "signature")}>Download .sig</button></div></article>)}<details className="product-patch-instructions"><summary>How to apply a patch</summary><p>Install <a href="https://itch.io/docs/butler/installing.html" target="_blank" rel="noopener noreferrer">Butler</a>, then run this from a terminal. Replace the filenames and installed folder with the items you downloaded:</p><pre><code>butler apply --staging-dir .softish-update-temp --signature update.pwr.sig update.pwr installed-game-folder</code></pre><p>Only apply a patch to the source version shown above. Butler checks the target build signature.</p></details></section> : null}
             {downloadError && <p className="form-alert form-alert--error" role="alert">{downloadError}</p>}
           </section>}
           <button className={`button button--outline button--wide ${saved ? "is-saved" : ""}`} type="button" onClick={() => void toggle(product.id)} aria-pressed={saved}>

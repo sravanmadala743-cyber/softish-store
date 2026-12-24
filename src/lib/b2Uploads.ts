@@ -20,6 +20,7 @@ export type B2UploadSession = {
   expires_at: string;
   completed_at?: string | null;
   supported_systems: string[];
+  file_kind?: "distribution" | "patch";
 };
 
 export type B2UploadStatus = {
@@ -93,6 +94,7 @@ export async function deleteB2File(fileId: string) {
 export async function resumeOrStartB2Upload(input: {
   file: File;
   submissionId: string;
+  fileKind?: "distribution" | "patch";
   supportedSystems: string[];
   onSession: (session: { id: string; partSize: number; uploadedParts: number[]; supportedSystems: string[] }) => void;
   onProgress: (percent: number) => void;
@@ -103,6 +105,7 @@ export async function resumeOrStartB2Upload(input: {
     filename: input.file.name,
     size: input.file.size,
     lastModifiedMs: input.file.lastModified,
+    fileKind: input.fileKind ?? "distribution",
     supportedSystems: input.supportedSystems,
   });
   if (created.alreadyUploaded && created.file?.id) {
@@ -150,6 +153,7 @@ export async function resumeOrStartB2Upload(input: {
             filename: input.file.name,
             size: input.file.size,
             lastModifiedMs: input.file.lastModified,
+            fileKind: input.fileKind ?? "distribution",
             supportedSystems,
           });
           if (status.uploadedParts.includes(partNumber)) {

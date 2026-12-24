@@ -13,7 +13,7 @@ Copy-Item .env.example .env.local
 npm run dev
 ```
 
-The production domain is `https://softish.store/`; the legacy GitHub Pages URL remains supported during DNS cutover. Vite normally serves the app at `http://localhost:5173/`. Supabase setup, redirects and provider requirements are in [SUPABASE_SETUP.md](./SUPABASE_SETUP.md). Backblaze B2 setup, rollout, tests and rollback are in [B2_STORAGE_SETUP.md](./B2_STORAGE_SETUP.md). Build and Pages instructions are in [DEPLOYMENT.md](./DEPLOYMENT.md). AdSense account, consent and setup requirements are in [ADS_SETUP.md](./ADS_SETUP.md).
+The production domain is `https://softish.store/`; the legacy GitHub Pages URL remains supported during DNS cutover. Vite normally serves the app at `http://localhost:5173/`. Supabase setup, redirects and provider requirements are in [SUPABASE_SETUP.md](./SUPABASE_SETUP.md). Backblaze B2 setup, rollout, tests and rollback are in [B2_STORAGE_SETUP.md](./B2_STORAGE_SETUP.md). Build and Pages instructions are in [DEPLOYMENT.md](./DEPLOYMENT.md). AdSense account, consent and setup requirements are in [ADS_SETUP.md](./ADS_SETUP.md). Publisher release channels and Butler/Wharf patch workflows are in [RELEASE_CHANNELS.md](./RELEASE_CHANNELS.md).
 
 ## Checks
 
@@ -26,14 +26,14 @@ npm run preview
 
 ## Project structure
 
-- `src/pages/` — authenticated storefront, empty catalogue, product views, publisher submission/dashboard, administrator moderation and account screens.
+- `src/pages/` — authenticated storefront, empty catalogue, product views, publisher submission/dashboard/release management, administrator moderation and account screens.
 - `src/components/` — Softish header/footer, product cards and original CSS artwork.
 - `src/data/products.ts` — product model and category options; no sample data is seeded here.
 - `src/state/` — Supabase Auth state, approved products and account-backed wishlist state.
 - `src/lib/supabase.ts` — public browser client configuration.
 - `src/index.css` — the existing editorial design system plus authentication and publisher workspace styles.
 - `supabase/migrations/` — marketplace schema, constraints, indexes, RLS, private storage policies and moderation transactions.
-- `supabase/functions/` — authenticated Supabase uploads, direct-to-B2 multipart orchestration, entitlement-checked downloads, publishing, withdrawal and moderator endpoints.
+- `supabase/functions/` — authenticated Supabase uploads, direct-to-B2 multipart orchestration, entitlement-checked release downloads, release publishing, submission withdrawal and moderator endpoints.
 - `supabase/functions/adsense-report/` — administrator-only, read-only AdSense reporting proxy; Google OAuth credentials remain in Supabase function secrets.
 - `src/pages/WhyAdsPage.tsx` and `src/pages/WhoIsSoftyPage.tsx` — public mascot-led information pages; Softy's story is discovered through store search.
 - `src/lib/advertising.ts` and `src/components/AdSlot.tsx` — approval-gated, lazy AdSense placements limited to the storefront, catalog and product routes.
