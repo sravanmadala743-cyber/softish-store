@@ -22,7 +22,7 @@ Deno.serve(async (request) => {
     if (submissionError || !submission || !["draft", "uploading", "rejected"].includes(submission.status)) return json({ error: "This submission cannot accept files." }, 403);
     if (!submission.unscanned_upload_confirmed_at) return json({ error: "Confirm the unscanned-file disclosure before uploading." }, 400);
     const { data: existingFiles, error: totalError } = await context.admin.from("submission_files")
-      .select("byte_size,file_kind").eq("submission_id", submissionId);
+      .select("byte_size,file_kind,storage_provider").eq("submission_id", submissionId);
     if (totalError) return json({ error: totalError.message }, 400);
     const matchingFiles = (existingFiles ?? []).filter((file) => file.file_kind === fileKind).length;
     if ((fileKind === "banner" || fileKind === "icon") && matchingFiles > 0) return json({ error: `Only one ${fileKind} can be attached to a listing.` }, 409);
@@ -31,7 +31,14 @@ Deno.serve(async (request) => {
     if (downloadError || !blob) return json({ error: "The uploaded object could not be read from quarantine storage." }, 400);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const storedSize = (existingFiles ?? []).reduce((sum, file) => sum + Number(file.byte_size), 0);
-    if (storedSize + bytes.byteLength > 200 * 1024 * 1024) return json({ error: "A submission can include up to 200 MiB across all files." }, 413);
+    const configuredLimit = Number(Deno.env.get("B2_MAX_SUBMISSION_SIZE_BYTES"));
+    const hasB2Distribution = (existingFiles ?? []).some((file) => file.file_kind === "distribution" && file.storage_provider === "b2");
+    const maxSubmissionBytes = hasB2Distribution && Number.isSafeInteger(configuredLimit) && configuredLimit > 0
+      ? configuredLimit
+      : hasB2Distribution ? 20 * 1024 ** 3 : 200 * 1024 * 1024;
+    if (storedSize + bytes.byteLength > maxSubmissionBytes) {
+      return json({ error: `A submission can include up to ${Math.floor(maxSubmissionBytes / (1024 * 1024))} MiB across all files.` }, 413);
+    }
     const verified = fileKind === "distribution"
       ? await validateUploadedFile(originalFilename, bytes)
       : await validateUploadedImage(originalFilename, bytes, fileKind);

@@ -6,9 +6,9 @@ Live configuration checked on 2026-12-09: email/password signup is enabled and e
 
 ## Database and private storage
 
-The marketplace migrations are in `supabase/migrations/`. They create `profiles`, `publisher_profiles`, `admin_roles`, `product_submissions`, `submission_files`, `products`, `wishlist`, and `moderation_logs`, enable RLS on each public table, create the private `submission-quarantine` bucket, and define private object policies. `submission_files.file_kind` distinguishes distribution files, banners, product icons and screenshots.
+The marketplace migrations are in `supabase/migrations/`. They create `profiles`, `publisher_profiles`, `admin_roles`, `product_submissions`, `submission_files`, `products`, `wishlist`, and `moderation_logs`, enable RLS on each public table, create the private `submission-quarantine` bucket, and define private object policies. `submission_files.file_kind` distinguishes distribution files, banners, product icons and screenshots. The additive Backblaze B2 migration is documented in [B2_STORAGE_SETUP.md](./B2_STORAGE_SETUP.md).
 
-Distribution files stay in the private bucket with a 50 MiB per-object and 200 MiB per-submission limit. Optional images accept PNG, JPEG or WebP: one banner (8 MiB maximum), one product icon (2 MiB maximum), and up to eight screenshots (8 MiB each); they count toward the submission total. The Edge Function checks file signatures, sizes and SHA-256; the browser MIME type is not trusted. Softish does not scan uploaded files for malware. After the publisher confirms the disclosure and product checks pass, the database publishes listing metadata and the server promotes validated artwork. Installer binaries remain private and are delivered only through the authorized download function.
+Existing distribution files remain in the private Supabase bucket and continue working under their original 50 MiB / 200 MiB limits. After B2 setup, new distribution files upload directly to a private B2 bucket using resumable multipart uploads (5 GiB per file and 20 GiB per submission by default). Optional images accept PNG, JPEG or WebP: one banner (8 MiB maximum), one product icon (2 MiB maximum), and up to eight screenshots (8 MiB each); they stay in Supabase Storage. B2 checks signatures, sizes, storage metadata and ownership on the server; Supabase files retain SHA-256 checks. Softish does not scan uploaded files for malware. After the publisher confirms the disclosure and product checks pass, the database publishes listing metadata and the server promotes validated artwork. Installer binaries remain private and are delivered only through the authorized download function.
 
 The `private` schema is deliberately not exposed through the Data API. Its `is_softish_admin()` helper is called from RLS policies. Automatic publication RPCs run as `SECURITY INVOKER` and are executable only by `service_role`; the administrator Edge Function checks the authenticated database role and accepts rejection, suspension, or removal only. Ordinary users cannot write admin roles, moderation logs, product rows, file validation states, or submission statuses.
 
@@ -36,6 +36,15 @@ supabase functions deploy submit-submission --project-ref nxkbvlifcveobynwviin
 supabase functions deploy scan-submission-file --project-ref nxkbvlifcveobynwviin
 supabase functions deploy withdraw-submission --project-ref nxkbvlifcveobynwviin
 supabase functions deploy moderate-submission --project-ref nxkbvlifcveobynwviin
+```
+
+After applying `supabase/migrations/20261224094633_backblaze_b2_storage.sql` and setting the B2 secrets, also deploy:
+
+```sh
+supabase functions deploy b2-submission-upload --project-ref nxkbvlifcveobynwviin
+supabase functions deploy register-submission-file --project-ref nxkbvlifcveobynwviin
+supabase functions deploy download-purchased-product --project-ref nxkbvlifcveobynwviin
+supabase functions deploy submit-submission --project-ref nxkbvlifcveobynwviin
 ```
 
 Keep `verify_jwt = true`. The old `scan-submission-file` route is a disabled compatibility endpoint that returns `410 Gone`; the publisher UI no longer calls it. Supabase provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to functions; the service-role key must remain server-side. If redeploying manually, deploy the shared files under `_shared/` with the selected function.

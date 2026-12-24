@@ -9,6 +9,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint src supabase/functions",
     "test:payments": "node --test scripts/payment-security.test.mjs",
+    "test:b2": "node --test scripts/b2-upload.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

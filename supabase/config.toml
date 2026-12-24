@@ -20,6 +20,9 @@ max_rows = 1000
 [functions.register-submission-file]
 verify_jwt = true
 
+[functions.b2-submission-upload]
+verify_jwt = true
+
 [functions.begin-submission-upload]
 verify_jwt = true
 

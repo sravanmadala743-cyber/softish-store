@@ -185,6 +185,19 @@ body { color: var(--ink); background: var(--paper); }
 .product-card__publisher { margin: 4px 0 0; color: #6e7a83; font-size: 11px; }
 .product-card__description { display: -webkit-box; min-height: 42px; margin: 8px 0 10px; overflow: hidden; color: #66737b; font-size: 11px; line-height: 1.6; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .product-card__meta { justify-content: flex-start; gap: 6px 12px; padding-top: 9px; border-top: 1px solid #e8eae7; color: #879198; font-size: 9px; }
+.gumroad-attribution { display: inline-flex; width: fit-content; align-items: center; gap: 8px; color: #48525a; font-size: 10px; line-height: 1; letter-spacing: 0; text-align: left; text-transform: none; }
+.gumroad-attribution__label { white-space: nowrap; }
+.gumroad-attribution__lockup { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; padding: 3px 7px 3px 3px; border: 1px solid #ece8ed; border-radius: 3px; background: #fff; }
+.gumroad-attribution__icon { display: block; width: 19px; height: 19px; flex: 0 0 auto; object-fit: contain; }
+.gumroad-attribution__wordmark { display: block; width: 77px; height: auto; flex: 0 0 auto; object-fit: contain; }
+.gumroad-attribution--compact { gap: 4px; font-size: 7px; }
+.gumroad-attribution--compact .gumroad-attribution__lockup { gap: 3px; padding: 2px 4px 2px 2px; }
+.gumroad-attribution--compact .gumroad-attribution__icon { width: 12px; height: 12px; }
+.gumroad-attribution--compact .gumroad-attribution__wordmark { width: 48px; }
+.product-card__publisher + .gumroad-attribution { margin-top: 8px; }
+.indie-banner .gumroad-attribution { color: #394750; }
+.product-detail-side > .gumroad-attribution { margin: 12px 0 0 auto; }
+.product-detail-side > .gumroad-attribution .gumroad-attribution__lockup { border-color: #e9e4e9; }
 .product-grid--software .product-card__body { min-height: 153px; }
 .empty-state { min-height: 220px; padding: 28px 30px; border-color: var(--line); background: white; }
 .empty-state h2 { color: #26313a; font-size: 23px; }

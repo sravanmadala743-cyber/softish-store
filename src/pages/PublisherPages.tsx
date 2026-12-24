@@ -8,12 +8,13 @@ import { supabase, supabaseUrl } from "../lib/supabase";
 import { getAppPath } from "../lib/navigation";
 import { normalizeGumroadProductUrl } from "../lib/externalCheckout";
 import { gameGenres, softwareCategories, type ProductType } from "../data/products";
+import { abortB2Upload, deleteB2File, getB2UploadStatus, listB2Uploads, MAX_B2_FILE_BYTES, MAX_B2_SUBMISSION_BYTES, B2UploadError, resumeOrStartB2Upload, type B2UploadSession, type B2UploadStatus } from "../lib/b2Uploads";
 
-const MAX_FILE_SIZE = 50 * 1024 * 1024;
+const MAX_LEGACY_FILE_SIZE = 50 * 1024 * 1024;
 const MAX_BANNER_SIZE = 8 * 1024 * 1024;
 const MAX_ICON_SIZE = 2 * 1024 * 1024;
 const MAX_SCREENSHOTS = 8;
-const MAX_SUBMISSION_SIZE = 200 * 1024 * 1024;
+const LEGACY_SUBMISSION_SIZE = 200 * 1024 * 1024;
 const ACCEPTED_EXTENSIONS = ["exe", "msi", "zip", "7z", "rar", "msix"];
 const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp"];
 const OPERATING_SYSTEMS = ["Windows", "macOS", "Linux"];
@@ -37,18 +38,20 @@ type ArtworkKind = "banner" | "icon" | "screenshot";
 type FileKind = "distribution" | ArtworkKind;
 type SubmittedFile = {
   id: string; submission_id: string; original_filename: string; storage_path: string;
-  byte_size: number; content_type: string; sha256: string; safety_status: string;
+  storage_provider: "supabase" | "b2"; storage_etag: string | null;
+  byte_size: number; content_type: string; sha256: string | null; safety_status: string;
   malware_scan_status: string; scan_engine_count: number | null; scan_detected_count: number | null;
   scan_engine_version: string | null; scan_started_at: string | null; scan_completed_at: string | null;
   created_at: string; file_kind: FileKind; previewUrl?: string;
 };
-type QueueItem = { id: string; file: File; kind: FileKind; state: "queued" | "uploading" | "complete" | "error"; progress: number; error?: string; path?: string };
+type QueueItem = { id: string; file: File; kind: FileKind; state: "queued" | "uploading" | "complete" | "error"; progress: number; error?: string; path?: string; sessionId?: string; fileId?: string; provider?: "supabase" | "b2" };
 type SubmissionRecords = { submissions: Submission[]; files: SubmittedFile[]; error: string };
 type ModerationLog = { id: string; action: string; reason: string | null; created_at: string; submission_id: string | null };
 type ModerationRecords = { authorized: boolean; submissions: Submission[]; files: SubmittedFile[]; logs: ModerationLog[]; error: string };
 
 function readableSize(bytes: number) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(bytes % 1024 ** 3 === 0 ? 0 : 1)} GiB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
@@ -67,6 +70,12 @@ function fileValidationLabel(file: SubmittedFile) {
   if (file.malware_scan_status === "infected") return "Legacy scanner flagged this file";
   if (file.malware_scan_status === "pending" || file.malware_scan_status === "error") return "Not malware-scanned by Softish";
   return "Format and metadata checked · not malware-scanned";
+}
+
+function fileIntegrityLabel(file: SubmittedFile) {
+  if (file.sha256) return `SHA-256 · ${file.sha256}`;
+  if (file.storage_etag) return `B2 object ETag · ${file.storage_etag}`;
+  return "Storage integrity metadata unavailable";
 }
 
 function fileKindLabel(kind: FileKind) {
@@ -102,7 +111,7 @@ async function requestSubmissionRecords(userId: string): Promise<SubmissionRecor
   const submissions = (data ?? []) as Submission[];
   if (!submissions.length) return { submissions, files: [], error: "" };
   const { data: fileData, error: fileError } = await supabase.from("submission_files")
-    .select("id,submission_id,original_filename,storage_path,byte_size,content_type,sha256,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
+    .select("id,submission_id,original_filename,storage_path,storage_provider,storage_etag,byte_size,content_type,sha256,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
     .in("submission_id", submissions.map((submission) => submission.id));
   return { submissions, files: (fileData ?? []) as SubmittedFile[], error: fileError?.message ?? "" };
 }
@@ -122,7 +131,7 @@ async function requestModerationRecords(userId: string): Promise<ModerationRecor
   let error = "";
   if (submissions.length) {
     const { data: fileRows, error: fileError } = await client.from("submission_files")
-      .select("id,submission_id,original_filename,storage_path,byte_size,content_type,sha256,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
+      .select("id,submission_id,original_filename,storage_path,storage_provider,storage_etag,byte_size,content_type,sha256,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
       .in("submission_id", submissions.map((submission) => submission.id));
     if (fileError) error = fileError.message;
     files = (fileRows ?? []) as SubmittedFile[];
@@ -210,6 +219,11 @@ export function PublisherSubmissionPage() {
   const [unscannedUploadConfirmed, setUnscannedUploadConfirmed] = useState(false);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [existingFiles, setExistingFiles] = useState<SubmittedFile[]>([]);
+  const [pendingB2Uploads, setPendingB2Uploads] = useState<B2UploadSession[]>([]);
+  const [uploadLimits, setUploadLimits] = useState<B2UploadStatus>({
+    b2Configured: true, maxFileBytes: MAX_B2_FILE_BYTES, maxSubmissionBytes: MAX_B2_SUBMISSION_BYTES,
+  });
+  const [uploadLimitsLoading, setUploadLimitsLoading] = useState(true);
   const [draftLoadState, setDraftLoadState] = useState<{ id: string; complete: boolean }>({ id: "", complete: false });
   const loadingDraft = Boolean(draftId) && !(draftLoadState.id === draftId && draftLoadState.complete);
   const [submissionId, setSubmissionId] = useState("");
@@ -217,8 +231,24 @@ export function PublisherSubmissionPage() {
   const [error, setError] = useState("");
   const [progress, setProgress] = useState("");
   const categories = type === "game" ? gameGenres : softwareCategories;
-  const totalSize = existingFiles.reduce((sum, item) => sum + item.byte_size, 0) + queue.reduce((sum, item) => sum + item.file.size, 0);
+  const selectedQueueFiles = new Set(queue.map((item) => `${item.file.name.toLowerCase()}:${item.file.size}:${item.file.lastModified}`));
+  const existingFileNames = new Set(existingFiles.map((item) => item.original_filename.toLowerCase()));
+  const pendingB2Size = pendingB2Uploads.reduce((sum, item) =>
+    selectedQueueFiles.has(`${item.original_filename.toLowerCase()}:${item.expected_size}:${item.last_modified_ms}`)
+      || existingFileNames.has(item.original_filename.toLowerCase()) ? sum : sum + Number(item.expected_size), 0);
+  const totalSize = existingFiles.reduce((sum, item) => sum + item.byte_size, 0)
+    + queue.reduce((sum, item) => sum + item.file.size, 0) + pendingB2Size;
   useDocumentTitle("Publish your software");
+
+  useEffect(() => {
+    let active = true;
+    void getB2UploadStatus().then((status) => {
+      if (active) setUploadLimits(status);
+    }, () => {
+      if (active) setUploadLimits({ b2Configured: false, maxFileBytes: MAX_LEGACY_FILE_SIZE, maxSubmissionBytes: LEGACY_SUBMISSION_SIZE });
+    }).finally(() => { if (active) setUploadLimitsLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -239,11 +269,18 @@ export function PublisherSubmissionPage() {
       setOfficialWebsite(data.official_website ?? "");
       setExternalCheckoutUrl(data.external_checkout_url ?? "");
       const { data: files, error: fileError } = await supabase.from("submission_files")
-        .select("id,submission_id,original_filename,storage_path,byte_size,content_type,sha256,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
+        .select("id,submission_id,original_filename,storage_path,storage_provider,storage_etag,byte_size,content_type,sha256,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
         .eq("submission_id", draftId);
       if (!active) return;
       if (fileError) setError(fileError.message);
-      setExistingFiles((files ?? []) as SubmittedFile[]); setDraftLoadState({ id: draftId, complete: true });
+      setExistingFiles((files ?? []) as SubmittedFile[]);
+      try {
+        const pending = await listB2Uploads(draftId);
+        if (active) setPendingB2Uploads(pending.uploads);
+      } catch {
+        // B2's resumable upload function is optional until the owner's bucket is configured.
+      }
+      setDraftLoadState({ id: draftId, complete: true });
     })();
     return () => { active = false; };
   }, [draftId, user]);
@@ -272,11 +309,17 @@ export function PublisherSubmissionPage() {
     for (const file of nextFiles) {
       const extension = file.name.split(".").at(-1)?.toLowerCase() ?? "";
       const supportedExtensions = kind === "distribution" ? ACCEPTED_EXTENSIONS : IMAGE_EXTENSIONS;
-      const maxSize = kind === "distribution" ? MAX_FILE_SIZE : kind === "icon" ? MAX_ICON_SIZE : MAX_BANNER_SIZE;
+      const maxSize = kind === "distribution" ? uploadLimits.maxFileBytes : kind === "icon" ? MAX_ICON_SIZE : MAX_BANNER_SIZE;
       if (!supportedExtensions.includes(extension)) { setError(`${file.name}: unsupported ${kind === "distribution" ? "distribution file" : "image"} extension.`); continue; }
       if (file.size <= 0 || file.size > maxSize) {
-        const limit = kind === "distribution" ? "50 MiB" : kind === "icon" ? "2 MiB" : "8 MiB";
+        const limit = kind === "distribution" ? readableSize(uploadLimits.maxFileBytes) : kind === "icon" ? "2 MiB" : "8 MiB";
         setError(`${file.name}: files must be between 1 byte and ${limit}.`); continue;
+      }
+      const interrupted = kind === "distribution"
+        ? pendingB2Uploads.find((upload) => upload.original_filename.toLowerCase() === file.name.toLowerCase())
+        : undefined;
+      if (interrupted && (Number(interrupted.expected_size) !== file.size || Number(interrupted.last_modified_ms) !== file.lastModified)) {
+        setError(`${file.name}: an interrupted upload with this name exists. Choose the exact same file to resume it, or discard the interrupted upload below.`); continue;
       }
       if (existingNames.has(file.name.toLowerCase())) { setError(`${file.name}: each filename must be unique in this submission.`); continue; }
       if (kind === "screenshot" && existingFiles.filter((item) => item.file_kind === "screenshot").length + queue.filter((item) => item.kind === "screenshot").length + accepted.length >= MAX_SCREENSHOTS) {
@@ -285,8 +328,12 @@ export function PublisherSubmissionPage() {
       existingNames.add(file.name.toLowerCase());
       accepted.push({ id: crypto.randomUUID(), file, kind, state: "queued", progress: 0 });
     }
-    if (existingFiles.reduce((sum, item) => sum + item.byte_size, 0) + queue.reduce((sum, item) => sum + item.file.size, 0) + accepted.reduce((sum, item) => sum + item.file.size, 0) > MAX_SUBMISSION_SIZE) {
-      setError("A submission can include up to 200 MiB across all files.");
+    const nextQueue = [...queue, ...accepted];
+    const nextSelectedFiles = new Set(nextQueue.map((item) => `${item.file.name.toLowerCase()}:${item.file.size}:${item.file.lastModified}`));
+    const remainingInterruptedBytes = pendingB2Uploads.reduce((sum, upload) =>
+      nextSelectedFiles.has(`${upload.original_filename.toLowerCase()}:${upload.expected_size}:${upload.last_modified_ms}`) ? sum : sum + Number(upload.expected_size), 0);
+    if (existingFiles.reduce((sum, item) => sum + item.byte_size, 0) + nextQueue.reduce((sum, item) => sum + item.file.size, 0) + remainingInterruptedBytes > uploadLimits.maxSubmissionBytes) {
+      setError(`A submission can include up to ${readableSize(uploadLimits.maxSubmissionBytes)} across all files.`);
       event.currentTarget.value = "";
       return;
     }
@@ -319,6 +366,24 @@ export function PublisherSubmissionPage() {
       body: { submissionId: activeSubmissionId, storagePath: path, originalFilename: file.name, fileKind: kind },
     });
     if (registerError) throw registerError;
+  }
+
+  async function startB2Upload(file: File, itemId: string, activeSubmissionId: string) {
+    const result = await resumeOrStartB2Upload({
+      file,
+      submissionId: activeSubmissionId,
+      onSession(sessionInfo) {
+        setQueue((current) => current.map((item) => item.id === itemId
+          ? { ...item, sessionId: sessionInfo.id, provider: "b2" }
+          : item));
+      },
+      onProgress(percent) {
+        setQueue((current) => current.map((item) => item.id === itemId ? { ...item, progress: percent } : item));
+        setProgress(`Uploading ${file.name} to private cloud storage · ${percent}%`);
+      },
+    });
+    setPendingB2Uploads((current) => current.filter((upload) => upload.original_filename.toLowerCase() !== file.name.toLowerCase()));
+    return result;
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -357,11 +422,45 @@ export function PublisherSubmissionPage() {
       if (beginError) throw new Error(await functionErrorMessage(beginError));
       for (const item of queue) {
         if (item.state === "complete") continue;
-        const path = `${user.id}/${idForUpload}/${crypto.randomUUID()}_${fieldStorageName(item.file.name)}`;
-        setQueue((current) => current.map((entry) => entry.id === item.id ? { ...entry, state: "uploading", progress: 0, error: undefined, path } : entry));
+        setQueue((current) => current.map((entry) => entry.id === item.id ? { ...entry, state: "uploading", progress: 0, error: undefined } : entry));
         try {
-          await startTusUpload(item.file, path, item.id, idForUpload, item.kind);
-          setQueue((current) => current.map((entry) => entry.id === item.id ? { ...entry, state: "complete", progress: 100, path } : entry));
+          if (item.kind === "distribution") {
+            try {
+              const uploaded = await startB2Upload(item.file, item.id, idForUpload);
+              setQueue((current) => current.map((entry) => entry.id === item.id
+                ? { ...entry, state: "complete", progress: 100, sessionId: undefined, fileId: uploaded.fileId, provider: "b2" }
+                : entry));
+            } catch (uploadError) {
+              const b2Unavailable = uploadError instanceof B2UploadError
+                && (uploadError.code === "B2_NOT_CONFIGURED" || uploadError.code === "B2_FUNCTION_UNAVAILABLE");
+              const canUseLegacy = uploadError instanceof B2UploadError
+                && (uploadError.code === "B2_NOT_CONFIGURED" || uploadError.code === "B2_FUNCTION_UNAVAILABLE")
+                && item.file.size <= MAX_LEGACY_FILE_SIZE
+                && totalSize <= LEGACY_SUBMISSION_SIZE;
+              if (!canUseLegacy) {
+                if (b2Unavailable && (item.file.size > MAX_LEGACY_FILE_SIZE || totalSize > LEGACY_SUBMISSION_SIZE)) {
+                  throw new Error("Backblaze B2 is not configured yet. Until it is, the existing Supabase fallback is limited to 50 MiB per file and 200 MiB per submission.");
+                }
+                throw uploadError;
+              }
+              const path = `${user.id}/${idForUpload}/${crypto.randomUUID()}_${fieldStorageName(item.file.name)}`;
+              setProgress("Backblaze B2 is not configured yet. Using the existing Supabase upload for this file, which is limited to 50 MiB.");
+              setQueue((current) => current.map((entry) => entry.id === item.id
+                ? { ...entry, provider: "supabase", path, progress: 0 }
+                : entry));
+              await startTusUpload(item.file, path, item.id, idForUpload, item.kind);
+              setQueue((current) => current.map((entry) => entry.id === item.id
+                ? { ...entry, state: "complete", progress: 100, path, provider: "supabase" }
+                : entry));
+            }
+          } else {
+            const path = `${user.id}/${idForUpload}/${crypto.randomUUID()}_${fieldStorageName(item.file.name)}`;
+            setQueue((current) => current.map((entry) => entry.id === item.id ? { ...entry, path, provider: "supabase" } : entry));
+            await startTusUpload(item.file, path, item.id, idForUpload, item.kind);
+            setQueue((current) => current.map((entry) => entry.id === item.id
+              ? { ...entry, state: "complete", progress: 100, path, provider: "supabase" }
+              : entry));
+          }
         } catch (uploadError) {
           setQueue((current) => current.map((entry) => entry.id === item.id ? { ...entry, state: "error", error: errorMessage(uploadError) } : entry));
           throw new Error(`${item.file.name}: ${errorMessage(uploadError)}`);
@@ -384,12 +483,18 @@ export function PublisherSubmissionPage() {
 
   async function removeQueued(id: string) {
     const item = queue.find((entry) => entry.id === id);
-    if (item?.path && supabase) {
+    if (item && supabase && (item.fileId || item.sessionId || item.path)) {
       setBusy(true); setError("");
-      const { error: storageError } = await supabase.storage.from("submission-quarantine").remove([item.path]);
-      if (storageError) { setError(storageError.message); setBusy(false); return; }
-      const { error: metadataError } = await supabase.from("submission_files").delete().eq("storage_path", item.path);
-      if (metadataError) { setError(metadataError.message); setBusy(false); return; }
+      try {
+        if (item.fileId && item.provider === "b2") await deleteB2File(item.fileId);
+        else if (item.sessionId && item.provider === "b2") await abortB2Upload(item.sessionId);
+        else if (item.path) {
+          const { error: storageError } = await supabase.storage.from("submission-quarantine").remove([item.path]);
+          if (storageError) throw storageError;
+          const { error: metadataError } = await supabase.from("submission_files").delete().eq("storage_path", item.path);
+          if (metadataError) throw metadataError;
+        }
+      } catch (removeError) { setError(errorMessage(removeError)); setBusy(false); return; }
     }
     setQueue((current) => current.filter((entry) => entry.id !== id)); setBusy(false);
   }
@@ -397,11 +502,25 @@ export function PublisherSubmissionPage() {
   async function removeExistingFile(file: SubmittedFile) {
     if (!supabase) return;
     setBusy(true); setError("");
-    const { error: storageError } = await supabase.storage.from("submission-quarantine").remove([file.storage_path]);
-    if (storageError) { setError(storageError.message); setBusy(false); return; }
-    const { error: metadataError } = await supabase.from("submission_files").delete().eq("id", file.id);
-    if (metadataError) setError(metadataError.message);
-    else setExistingFiles((current) => current.filter((entry) => entry.id !== file.id));
+    try {
+      if (file.storage_provider === "b2") await deleteB2File(file.id);
+      else {
+        const { error: storageError } = await supabase.storage.from("submission-quarantine").remove([file.storage_path]);
+        if (storageError) throw storageError;
+        const { error: metadataError } = await supabase.from("submission_files").delete().eq("id", file.id);
+        if (metadataError) throw metadataError;
+      }
+      setExistingFiles((current) => current.filter((entry) => entry.id !== file.id));
+    } catch (removeError) { setError(errorMessage(removeError)); }
+    setBusy(false);
+  }
+
+  async function discardPendingB2Upload(upload: B2UploadSession) {
+    setBusy(true); setError("");
+    try {
+      await abortB2Upload(upload.id);
+      setPendingB2Uploads((current) => current.filter((entry) => entry.id !== upload.id));
+    } catch (abortError) { setError(errorMessage(abortError)); }
     setBusy(false);
   }
 
@@ -428,36 +547,38 @@ export function PublisherSubmissionPage() {
             <h2>Prepare your listing</h2>
             <p className="form-section__help">A distribution file is required. Add a banner, product icon, and up to eight screenshots to make your approved listing easier to recognize.</p>
             <label className="file-picker">
-              <input type="file" multiple accept=".exe,.msi,.zip,.7z,.rar,.msix" disabled={busy || loadingDraft} onChange={(event) => addFiles(event, "distribution")} />
+              <input type="file" multiple accept=".exe,.msi,.zip,.7z,.rar,.msix" disabled={busy || loadingDraft || uploadLimitsLoading} onChange={(event) => addFiles(event, "distribution")} />
               <UploadCloud size={23} /><strong>{submissionId ? "Add files to this draft" : "Choose one or more files"}</strong>
-              <span>.exe, .msi, .zip, .7z, .rar or .msix · up to 50 MiB each</span>
+              <span>{uploadLimitsLoading ? "Checking secure storage limits…" : uploadLimits.b2Configured
+                ? `.exe, .msi, .zip, .7z, .rar or .msix · up to ${readableSize(uploadLimits.maxFileBytes)} each · multipart upload resumes after interruption`
+                : `Supabase fallback · up to ${readableSize(uploadLimits.maxFileBytes)} per file · ${readableSize(uploadLimits.maxSubmissionBytes)} per submission`}</span>
             </label>
             <div className="publisher-media-options">
               <div className="banner-upload-option">
                 <div className="banner-upload-option__copy"><ImageIcon size={19} /><div><strong>Store banner <small>Optional</small></strong><span>PNG, JPEG or WebP · up to 8 MiB · wide artwork for cards and the store hero</span></div></div>
                 <label className="button button--outline button--small banner-upload-option__button">
-                  <input type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" disabled={busy || loadingDraft} onChange={(event) => addFiles(event, "banner")} />
+                  <input type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" disabled={busy || loadingDraft || uploadLimitsLoading} onChange={(event) => addFiles(event, "banner")} />
                   {existingFiles.some((file) => file.file_kind === "banner") || queue.some((item) => item.kind === "banner") ? "Banner selected" : "Choose banner"}
                 </label>
               </div>
               <div className="banner-upload-option">
                 <div className="banner-upload-option__copy"><ImageIcon size={19} /><div><strong>Product icon <small>Optional</small></strong><span>PNG, JPEG or WebP · up to 2 MiB · square icon shown by the product name</span></div></div>
                 <label className="button button--outline button--small banner-upload-option__button">
-                  <input type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" disabled={busy || loadingDraft} onChange={(event) => addFiles(event, "icon")} />
+                  <input type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" disabled={busy || loadingDraft || uploadLimitsLoading} onChange={(event) => addFiles(event, "icon")} />
                   {existingFiles.some((file) => file.file_kind === "icon") || queue.some((item) => item.kind === "icon") ? "Icon selected" : "Choose icon"}
                 </label>
               </div>
               <div className="banner-upload-option">
                 <div className="banner-upload-option__copy"><ImageIcon size={19} /><div><strong>Screenshots <small>Optional · up to 8</small></strong><span>PNG, JPEG or WebP · up to 8 MiB each · displayed in a gallery on the product page</span></div></div>
                 <label className="button button--outline button--small banner-upload-option__button">
-                  <input type="file" multiple accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" disabled={busy || loadingDraft} onChange={(event) => addFiles(event, "screenshot")} />
+                  <input type="file" multiple accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" disabled={busy || loadingDraft || uploadLimitsLoading} onChange={(event) => addFiles(event, "screenshot")} />
                   {existingFiles.filter((file) => file.file_kind === "screenshot").length + queue.filter((item) => item.kind === "screenshot").length > 0
                     ? `${existingFiles.filter((file) => file.file_kind === "screenshot").length + queue.filter((item) => item.kind === "screenshot").length} selected`
                     : "Choose screenshots"}
                 </label>
               </div>
             </div>
-            {(existingFiles.length > 0 || queue.length > 0) && <div className="upload-list" aria-live="polite">
+            {(existingFiles.length > 0 || queue.length > 0 || pendingB2Uploads.length > 0) && <div className="upload-list" aria-live="polite">
               {existingFiles.map((file) => <div className="upload-file" key={file.id}>
                 <span className="upload-file__icon">{file.file_kind === "distribution" ? <FileCheck2 size={17} /> : <ImageIcon size={17} />}</span>
                 <div className="upload-file__main"><strong>{file.original_filename}</strong><small>{fileKindLabel(file.file_kind)} · {readableSize(file.byte_size)} · {fileValidationLabel(file)}</small></div>
@@ -470,13 +591,19 @@ export function PublisherSubmissionPage() {
                 <button type="button" className="remove-file" aria-label={"Remove " + item.file.name} disabled={busy} onClick={() => void removeQueued(item.id)}><Trash2 size={16} /></button>
                 <span className="upload-file__size">{readableSize(item.file.size)}</span>
               </div>)}
-              <div className="upload-total"><span>Total upload size</span><strong>{readableSize(totalSize)} / 200 MiB</strong></div>
+              {pendingB2Uploads.map((upload) => <div className="upload-file" key={upload.id}>
+                <span className="upload-file__icon"><FileWarning size={17} /></span>
+                <div className="upload-file__main"><strong>{upload.original_filename}</strong><small>{upload.completed_at ? "Upload complete; registration can resume" : "Interrupted B2 upload"} · {readableSize(Number(upload.expected_size))} · reselect the exact file to resume</small></div>
+                <button type="button" className="remove-file" aria-label={`Discard interrupted upload ${upload.original_filename}`} disabled={busy} onClick={() => void discardPendingB2Upload(upload)}><Trash2 size={16} /></button>
+                <span className="upload-file__size">{readableSize(Number(upload.expected_size))}</span>
+              </div>)}
+              <div className="upload-total"><span>Total upload size</span><strong>{readableSize(totalSize)} / {readableSize(uploadLimits.maxSubmissionBytes)}</strong></div>
             </div>}
           </section>          <section className="form-section form-section--declaration"><span className="form-section__index">05 / Rights and file disclosure</span><h2>Distribution declaration</h2><label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} required /><span>{RIGHTS_TEXT}</span></label>{pricingStatus === "paid" && <label className="rights-check"><input type="checkbox" checked={gumroadRightsConfirmed} onChange={(event) => setGumroadRightsConfirmed(event.target.checked)} required /><span>{GUMROAD_RIGHTS_TEXT}</span></label>}<label className="rights-check"><input type="checkbox" checked={unscannedUploadConfirmed} onChange={(event) => setUnscannedUploadConfirmed(event.target.checked)} required /><span>I understand Softish checks file format and metadata but does not scan uploads for malware. I am responsible for the files I submit.</span></label><p className="rights-text">Malware and unauthorized copyrighted software are prohibited. Installer files stay private unless offered through the listing's authorized delivery method. Users should only install software from publishers they trust and use their own security tools.</p></section>
           {error && <p className="form-alert form-alert--error" role="alert">{error}</p>}{progress && <p className="form-alert form-alert--success" role="status">{progress}</p>}
-          <div className="publisher-form__actions"><button className="button button--primary" disabled={busy || loadingDraft}>{busy ? <><LoaderCircle className="spin" size={16} /> Uploading and validating…</> : submissionId ? "Resume upload and submit" : "Upload and submit"}<ArrowRight size={16} /></button><Link className="text-link" to="/publisher">Leave without saving <ArrowUpRight size={15} /></Link></div>
+           <div className="publisher-form__actions"><button className="button button--primary" disabled={busy || loadingDraft || uploadLimitsLoading}>{busy ? <><LoaderCircle className="spin" size={16} /> Uploading and validating…</> : submissionId ? "Resume upload and submit" : "Upload and submit"}<ArrowRight size={16} /></button><Link className="text-link" to="/publisher">Leave without saving <ArrowUpRight size={15} /></Link></div>
         </form>
-        <aside className="publisher-guidance"><div className="guidance-block"><LockKeyhole size={18} /><span className="eyebrow">Private by default</span><h3>Files stay in quarantine.</h3><p>Uploads use a private Supabase Storage bucket. Installer files are not exposed as public downloads.</p></div><div className="guidance-block"><ShieldCheck size={18} /><span className="eyebrow">Server-side validation</span><h3>Eligible listings publish automatically.</h3><p>Softish checks file extensions, signatures, size, hashes and required product details. It does not scan uploaded files for malware.</p></div><Link className="text-link" to="/terms">Publisher terms and rights <ArrowUpRight size={14} /></Link></aside>
+        <aside className="publisher-guidance"><div className="guidance-block"><LockKeyhole size={18} /><span className="eyebrow">Private by default</span><h3>Distribution files stay private.</h3><p>Installer binaries upload directly to a private Backblaze B2 bucket. Listing images remain in Supabase Storage. Authorized downloads use short-lived links.</p></div><div className="guidance-block"><ShieldCheck size={18} /><span className="eyebrow">Server-side validation</span><h3>Eligible listings publish automatically.</h3><p>Softish checks file extensions, signatures, size, storage metadata and required product details. It does not scan uploaded files for malware.</p></div><Link className="text-link" to="/terms">Publisher terms and rights <ArrowUpRight size={14} /></Link></aside>
       </div>
     </main>
   );
@@ -583,7 +710,7 @@ export function AdminModerationPage() {
   return <main className="admin-page page-frame"><div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Softish operations</span><h1>Moderation queue</h1><p>Private submissions and their quarantined files.</p></div><div className="admin-page__actions"><Link className="button button--outline button--small" to="/admin/advertising">AdSense reports</Link><span className="admin-seal"><LockKeyhole size={16} /> Database role protected</span></div></div>{error && <p className="form-alert form-alert--error">{error}</p>}{loading ? <div className="loading-state"><LoaderCircle className="spin" /> Loading moderation records…</div> : <><div className="submission-list">{submissions.map((submission) => {
       const attachedFiles = files.filter((file) => file.submission_id === submission.id);
 
-      return <article className="submission-card admin-submission" key={submission.id}><div className="submission-card__top"><div><span className="eyebrow">{submission.product_type} · {submission.category} · {displayDate(submission.created_at)}</span><h2>{submission.product_name}</h2><p>{submission.publisher_name} · <a href={`mailto:${submission.contact_email}`}>{submission.contact_email}</a></p></div><span className={`status-pill status-pill--${submission.status}`}>{statusLabel(submission.status)}</span></div><p className="admin-description">{submission.short_description}</p><details className="admin-inspection"><summary>Inspect submission <ChevronDown size={15} /></summary><div className="admin-inspection__grid"><div><strong>Description</strong><p>{submission.description}</p></div><div><strong>Distribution details</strong><p>Version {submission.version} · {submission.operating_systems.join(", ")}</p><p>{submission.license} · {submission.license_type}</p>{submission.official_website && <a href={submission.official_website} target="_blank" rel="noreferrer">Official website <ArrowUpRight size={13} /></a>}</div><div><strong>Rights declaration</strong><p>{submission.status === "pending_review" || submission.status === "under_review" || submission.status === "approved" ? "Confirmed at submission" : "Not submitted"}</p></div></div><div className="admin-files"><strong>Uploaded file metadata</strong>{attachedFiles.length ? attachedFiles.map((file) => <div key={file.id} className="admin-file"><span>{file.file_kind === "distribution" ? <FileArchive size={15} /> : <ImageIcon size={15} />}{fileKindLabel(file.file_kind)} · {file.original_filename}</span><small>{readableSize(file.byte_size)} · {file.content_type}</small><small>SHA-256&nbsp; <code>{file.sha256}</code></small><span className="status-pill status-pill--uploading">{file.malware_scan_status === "clean" && file.safety_status === "scanned" ? "Legacy scan record · not a safety guarantee" : "Format and metadata validated · not malware-scanned"}</span>{file.file_kind !== "distribution" && file.previewUrl && <img className={`admin-media-preview${file.file_kind === "icon" ? " admin-media-preview--icon" : ""}`} src={file.previewUrl} alt={`${submission.product_name} ${fileKindLabel(file.file_kind).toLowerCase()} preview`} />}</div>) : <p>No files have passed server-side validation.</p>}</div></details>{submission.status === "pending_review" && <p className="admin-description">Legacy pending submissions may need their incomplete files removed and uploaded again. New eligible submissions publish after server-side format, signature, size, hash and product checks.</p>}{(submission.status === "pending_review" || submission.status === "under_review") && <div className="moderation-actions moderation-actions--reject"><input aria-label={`Rejection reason for ${submission.product_name}`} placeholder="Reason required to reject" value={reasons[submission.id] ?? ""} onChange={(event) => setReasons((current) => ({ ...current, [submission.id]: event.target.value }))} /><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "reject")}>Reject</button></div>}{submission.status === "approved" && <div className="moderation-actions"><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "suspend")}>Suspend listing</button><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "remove")}>Remove listing</button></div>}</article>;
+      return <article className="submission-card admin-submission" key={submission.id}><div className="submission-card__top"><div><span className="eyebrow">{submission.product_type} · {submission.category} · {displayDate(submission.created_at)}</span><h2>{submission.product_name}</h2><p>{submission.publisher_name} · <a href={`mailto:${submission.contact_email}`}>{submission.contact_email}</a></p></div><span className={`status-pill status-pill--${submission.status}`}>{statusLabel(submission.status)}</span></div><p className="admin-description">{submission.short_description}</p><details className="admin-inspection"><summary>Inspect submission <ChevronDown size={15} /></summary><div className="admin-inspection__grid"><div><strong>Description</strong><p>{submission.description}</p></div><div><strong>Distribution details</strong><p>Version {submission.version} · {submission.operating_systems.join(", ")}</p><p>{submission.license} · {submission.license_type}</p>{submission.official_website && <a href={submission.official_website} target="_blank" rel="noreferrer">Official website <ArrowUpRight size={13} /></a>}</div><div><strong>Rights declaration</strong><p>{submission.status === "pending_review" || submission.status === "under_review" || submission.status === "approved" ? "Confirmed at submission" : "Not submitted"}</p></div></div><div className="admin-files"><strong>Uploaded file metadata</strong>{attachedFiles.length ? attachedFiles.map((file) => <div key={file.id} className="admin-file"><span>{file.file_kind === "distribution" ? <FileArchive size={15} /> : <ImageIcon size={15} />}{fileKindLabel(file.file_kind)} · {file.original_filename}</span><small>{readableSize(file.byte_size)} · {file.content_type}</small><small>{fileIntegrityLabel(file)}</small><span className="status-pill status-pill--uploading">{file.malware_scan_status === "clean" && file.safety_status === "scanned" ? "Legacy scan record · not a safety guarantee" : "Format and metadata validated · not malware-scanned"}</span>{file.file_kind !== "distribution" && file.previewUrl && <img className={`admin-media-preview${file.file_kind === "icon" ? " admin-media-preview--icon" : ""}`} src={file.previewUrl} alt={`${submission.product_name} ${fileKindLabel(file.file_kind).toLowerCase()} preview`} />}</div>) : <p>No files have passed server-side validation.</p>}</div></details>{submission.status === "pending_review" && <p className="admin-description">Legacy pending submissions may need their incomplete files removed and uploaded again. New eligible submissions publish after server-side format, signature, size, integrity and product checks.</p>}{(submission.status === "pending_review" || submission.status === "under_review") && <div className="moderation-actions moderation-actions--reject"><input aria-label={`Rejection reason for ${submission.product_name}`} placeholder="Reason required to reject" value={reasons[submission.id] ?? ""} onChange={(event) => setReasons((current) => ({ ...current, [submission.id]: event.target.value }))} /><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "reject")}>Reject</button></div>}{submission.status === "approved" && <div className="moderation-actions"><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "suspend")}>Suspend listing</button><button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void moderate(submission.id, "remove")}>Remove listing</button></div>}</article>;
     })}</div>{!submissions.length && <div className="publisher-empty"><h2>No submissions are in the queue.</h2><p>Approved listings and recent moderation actions will appear here.</p></div>}<section className="audit-log"><span className="eyebrow">Review history</span><h2>Recent moderation actions</h2>{logs.length ? logs.map((log) => <div className="audit-row" key={log.id}><span>{log.action.replaceAll("_", " ")}</span><span>{log.submission_id ? `Submission ${log.submission_id.slice(0, 8)}` : "Listing action"}</span><span>{log.reason || "—"}</span><time>{displayDate(log.created_at)}</time></div>) : <p>No moderation actions have been recorded yet.</p>}</section></>}</main>;
 }
 

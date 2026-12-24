@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import type { Product } from "../data/products";
 import { useWishlist } from "../state/useWishlist";
 import { ProductArtwork } from "./ProductArtwork";
+import { GumroadAttribution } from "./GumroadAttribution";
+import { normalizeGumroadProductUrl } from "../lib/externalCheckout";
 
 function priceText(product: Product) {
   if (product.price.kind === "free") return "Free";
@@ -23,6 +25,8 @@ export function ProductCard({ product }: { product: Product }) {
   const { contains, toggle } = useWishlist();
   const saved = contains(product.id);
   const category = product.type === "game" ? product.genres[0] ?? product.category : product.category;
+  const hasValidGumroadCheckout = product.price.kind === "paid"
+    && normalizeGumroadProductUrl(product.externalCheckoutUrl ?? "") !== null;
 
   return (
     <article className={`product-card product-card--${product.type}`}>
@@ -43,6 +47,7 @@ export function ProductCard({ product }: { product: Product }) {
           <span>{product.name}</span><ArrowUpRight size={17} aria-hidden="true" />
         </Link>
         <p className="product-card__publisher">By {product.developer}</p>
+        {hasValidGumroadCheckout && <GumroadAttribution compact />}
         <p className="product-card__description">{product.description}</p>
         <div className="product-card__meta"><span>{licenseText(product)}</span><span>{product.operatingSystems.join(" · ") || "Platforms not listed"}</span></div>
       </div>
