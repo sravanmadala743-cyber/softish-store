@@ -72,6 +72,7 @@ export function Header() {
           <NavLink to="/games" className={({ isActive }) => `nav-link${isActive ? " is-active" : ""}`}>Games</NavLink>
           <NavLink to="/software" className={({ isActive }) => `nav-link${isActive ? " is-active" : ""}`}>Software</NavLink>
           <Link className={`nav-link${location.pathname === "/games" && new URLSearchParams(location.search).get("genre") === "Indie" ? " is-active" : ""}`} to="/games?genre=Indie">Indie</Link>
+          <NavLink to="/spotlight" className={({ isActive }) => `nav-link${isActive ? " is-active" : ""}`}>Spotlight</NavLink>
           <CategoryMenu />
         </nav>
         <form className="header-search" onSubmit={submitSearch} role="search">
@@ -113,6 +114,7 @@ export function Header() {
         <NavLink to="/games" onClick={() => setMobileOpen(false)}>Games</NavLink>
         <NavLink to="/software" onClick={() => setMobileOpen(false)}>Software</NavLink>
         <Link to="/games?genre=Indie" onClick={() => setMobileOpen(false)}>Indie</Link>
+        <NavLink to="/spotlight" onClick={() => setMobileOpen(false)}>Spotlight</NavLink>
         <CategoryMenu />
         <Link to="/settings" onClick={() => setMobileOpen(false)}><Settings2 size={16} />Settings</Link>
         <Link className="mobile-publish-link" to="/publish" onClick={() => setMobileOpen(false)}><UploadCloud size={17} />Publish your software</Link>

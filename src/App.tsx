@@ -33,6 +33,7 @@ const AdminPaymentsPage = lazy(() => import("./pages/PaymentPages").then((module
 const WishlistPage = lazy(() => import("./pages/WishlistPage").then((module) => ({ default: module.WishlistPage })));
 const WhyAdsPage = lazy(() => import("./pages/WhyAdsPage").then((module) => ({ default: module.WhyAdsPage })));
 const WhoIsSoftyPage = lazy(() => import("./pages/WhoIsSoftyPage").then((module) => ({ default: module.WhoIsSoftyPage })));
+const BrandSpotlightPage = lazy(() => import("./pages/BrandSpotlightPage").then((module) => ({ default: module.BrandSpotlightPage })));
 const RouteAdPlacement = lazy(() => import("./components/AdSlot").then((module) => ({ default: module.RouteAdPlacement })));
 
 function RequireAuth() {
@@ -68,6 +69,7 @@ function AppRoutes() {
     <Route element={<StorefrontLayout />}>
       <Route path="/why-ads" element={<WhyAdsPage />} />
       <Route path="/who-is-softy" element={<WhoIsSoftyPage />} />
+      <Route path="/spotlight" element={<BrandSpotlightPage />} />
     </Route>
     <Route element={<RequireAuth />}><Route element={<StorefrontLayout />}>
       <Route path="/" element={<HomePage />} />
