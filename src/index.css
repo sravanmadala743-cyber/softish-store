@@ -609,6 +609,20 @@ img, svg { display: block; }
 .rejection-note p { margin: 5px 0 0; line-height: 1.7; }
 .button--small { min-height: 34px; padding-inline: 11px; font-size: 10px; }
 .submission-card > .button { margin-top: 16px; }
+.publisher-listing-state { margin: 15px 0 0; color: #327451; font-size: 10px; font-weight: 650; }
+.publisher-listing-state--removed { color: #8a6256; }
+.publisher-listing-actions { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px 15px; margin-top: 12px; }
+.publisher-listing-actions > .button { margin-top: 0; }
+.publisher-listing-editor { flex: 1 1 100%; max-width: 780px; }
+.publisher-listing-editor summary { min-height: 35px; justify-content: flex-start; gap: 8px; padding: 0 10px; border: 1px solid var(--line); background: #fff; }
+.publisher-listing-editor[open] summary { border-bottom: 0; }
+.publisher-listing-editor .publisher-form { padding: 14px; border: 1px solid var(--line); background: #fff; }
+.publisher-listing-editor .publisher-form > .button { margin-top: 12px; }
+.publisher-listing-remove { color: #8b5147; border-color: #dec9c1; }
+.listing-os-fieldset { display: flex; flex-wrap: wrap; gap: 9px 18px; min-width: 0; margin: 0; padding: 11px 12px 12px; border: 1px solid #d6dcdf; }
+.listing-os-fieldset legend { padding: 0 4px; color: #53656a; font-size: 10px; }
+.publisher-form--compact .listing-os-fieldset label { display: inline-flex; align-items: center; gap: 6px; color: #44535a; font-size: 11px; }
+.publisher-form--compact .listing-os-fieldset input { width: 14px; min-height: 14px; margin: 0; accent-color: var(--blue); }
 .admin-seal { display: inline-flex; align-items: center; gap: 7px; color: #718388; font-size: 10px; }
 .admin-submission { padding: 22px; }
 .admin-description { margin: 15px 0 0; color: #667578; font-size: 11px; line-height: 1.7; }

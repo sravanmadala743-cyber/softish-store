@@ -684,16 +684,16 @@ function SubmissionEditor({ submission, onSaved }: { submission: Submission; onS
 export function PublisherDashboardPage() {
   const { submissions, files, loading, error, refresh, setError } = useSubmissionRecords();
   const [busyId, setBusyId] = useState("");
-  const [productIds, setProductIds] = useState<Record<string, string>>({});
+  const [publisherProducts, setPublisherProducts] = useState<Record<string, { id: string; status: "active" | "suspended" | "removed"; pricing_status: Submission["pricing_status"] }>>({});
   useDocumentTitle("Publisher dashboard");
   useEffect(() => {
     const approvedIds = submissions.filter((item) => item.status === "approved").map((item) => item.id);
     if (!supabase || approvedIds.length === 0) return;
     let active = true;
-    void supabase.from("products").select("id,submission_id").eq("pricing_status", "free").in("submission_id", approvedIds)
+    void supabase.from("products").select("id,submission_id,status,pricing_status").in("submission_id", approvedIds)
       .then(({ data }) => {
         if (!active) return;
-        setProductIds(Object.fromEntries((data ?? []).map((item) => [item.submission_id, item.id])));
+        setPublisherProducts(Object.fromEntries((data ?? []).map((item) => [item.submission_id, item])));
       });
     return () => { active = false; };
   }, [submissions]);
@@ -704,15 +704,107 @@ export function PublisherDashboardPage() {
     if (invokeError) setError(invokeError.message); else await refresh();
     setBusyId("");
   }
-  return <main className="dashboard-page page-frame"><div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Publisher workspace</span><h1>Your submissions</h1><p>Track review progress and update unpublished drafts.</p></div><div className="publisher-dashboard-actions"><Link className="button button--outline" to="/publisher/payments">Payment setup</Link><Link className="button button--primary" to="/publish"><Plus size={16} /> New submission</Link></div></div>
+  async function removeListing(productId: string, name: string) {
+    if (!supabase || !window.confirm(`Remove “${name}” from the Softish Store? It will disappear from public browsing. Product files, release history, and purchase records are retained. This action cannot be undone from the dashboard.`)) return;
+    setBusyId(productId); setError("");
+    const { error: actionError } = await supabase.functions.invoke("manage-publisher-listing", { body: { action: "remove", productId } });
+    if (actionError) setError(await functionErrorMessage(actionError)); else await refresh();
+    setBusyId("");
+  }
+  return <main className="dashboard-page page-frame"><div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Publisher workspace</span><h1>Your submissions</h1><p>Track reviews, customize live listings, and manage their visibility.</p></div><div className="publisher-dashboard-actions"><Link className="button button--outline" to="/publisher/payments">Payment setup</Link><Link className="button button--primary" to="/publish"><Plus size={16} /> New submission</Link></div></div>
     {error && <p className="form-alert form-alert--error">{error}</p>}
     {loading ? <div className="loading-state"><LoaderCircle className="spin" /> Loading your submissions…</div> : submissions.length === 0 ? <div className="publisher-empty"><span className="eyebrow">A clear page</span><h2>Your first submission starts here.</h2><p>Submit a legitimate game or software product. File format and metadata checks run before eligible listings are published.</p><Link className="button button--primary" to="/publish">Publish your software <ArrowRight size={16} /></Link></div> : <div className="submission-list">{submissions.map((submission) => {
       const attachedFiles = files.filter((file) => file.submission_id === submission.id);
       const distributionFiles = attachedFiles.filter((file) => file.file_kind === "distribution");
       const attachedArtwork = attachedFiles.filter((file) => file.file_kind !== "distribution");
-      return <article className="submission-card" key={submission.id}><div className="submission-card__top"><div><span className="eyebrow">{submission.product_type === "game" ? "Game" : "Software"} · Submitted {displayDate(submission.created_at)}</span><h2>{submission.product_name}</h2><p>{submission.publisher_name} · {submission.category}</p></div><span className={`status-pill status-pill--${submission.status}`}>{statusLabel(submission.status)}</span></div><div className="submission-card__meta"><span>{distributionFiles.length} distribution {distributionFiles.length === 1 ? "file" : "files"}{attachedArtwork.length ? ` · ${attachedArtwork.length} image${attachedArtwork.length === 1 ? "" : "s"} attached` : ""}</span><span>Updated {displayDate(submission.updated_at)}</span><span>{submission.official_website ? <a href={submission.official_website} target="_blank" rel="noreferrer">Official website <ArrowUpRight size={12} /></a> : "No public website supplied"}</span></div>{attachedFiles.length > 0 && <div className="submission-file-list">{attachedFiles.map((file) => <span key={file.id}>{file.file_kind === "distribution" ? <FileArchive size={14} /> : <ImageIcon size={14} />}{file.file_kind === "distribution" ? "" : `${fileKindLabel(file.file_kind)} · `}{file.original_filename}<small>{readableSize(file.byte_size)} · {file.file_kind !== "distribution" ? "private until checks pass" : fileValidationLabel(file)}</small></span>)}</div>}{submission.rejection_reason && <div className="rejection-note"><strong>Review note</strong><p>{submission.rejection_reason}</p></div>}{submission.status === "approved" && productIds[submission.id] && <Link className="text-link submission-continue" to={`/publisher/releases/${productIds[submission.id]}`}>Manage release channels <ArrowRight size={14} /></Link>}{["draft", "uploading", "rejected"].includes(submission.status) && <><Link className="text-link submission-continue" to={"/publish?draft=" + submission.id}>Continue this submission <ArrowRight size={14} /></Link><SubmissionEditor submission={submission} onSaved={() => void refresh()} /></>}{submission.status === "pending_review" && <button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void withdraw(submission.id)}>{busyId === submission.id ? "Withdrawing…" : "Withdraw pending submission"}</button>}</article>;
+      const product = publisherProducts[submission.id];
+      return <article className="submission-card" key={submission.id}>
+        <div className="submission-card__top"><div><span className="eyebrow">{submission.product_type === "game" ? "Game" : "Software"} · Submitted {displayDate(submission.created_at)}</span><h2>{submission.product_name}</h2><p>{submission.publisher_name} · {submission.category}</p></div><span className={`status-pill status-pill--${submission.status}`}>{statusLabel(submission.status)}</span></div>
+        <div className="submission-card__meta"><span>{distributionFiles.length} distribution {distributionFiles.length === 1 ? "file" : "files"}{attachedArtwork.length ? ` · ${attachedArtwork.length} image${attachedArtwork.length === 1 ? "" : "s"} attached` : ""}</span><span>Updated {displayDate(submission.updated_at)}</span><span>{submission.official_website ? <a href={submission.official_website} target="_blank" rel="noreferrer">Official website <ArrowUpRight size={12} /></a> : "No public website supplied"}</span></div>
+        {attachedFiles.length > 0 && <div className="submission-file-list">{attachedFiles.map((file) => <span key={file.id}>{file.file_kind === "distribution" ? <FileArchive size={14} /> : <ImageIcon size={14} />}{file.file_kind === "distribution" ? "" : `${fileKindLabel(file.file_kind)} · `}{file.original_filename}<small>{readableSize(file.byte_size)} · {file.file_kind !== "distribution" ? "private until checks pass" : fileValidationLabel(file)}</small></span>)}</div>}
+        {submission.rejection_reason && <div className="rejection-note"><strong>Review note</strong><p>{submission.rejection_reason}</p></div>}
+        {submission.status === "approved" && product && <>
+          <p className={`publisher-listing-state${product.status !== "active" ? " publisher-listing-state--removed" : ""}`}>{product.status === "active" ? "Live on Softish Store" : product.status === "removed" ? "Removed from public browsing" : "Temporarily unavailable"}</p>
+          {product.status === "active" && <div className="publisher-listing-actions">
+            {product.pricing_status === "free" && <Link className="button button--outline button--small" to={`/publisher/releases/${product.id}`}>Manage release channels <ArrowRight size={14} /></Link>}
+            <PublishedListingEditor key={submission.updated_at} productId={product.id} submission={submission} onSaved={() => void refresh()} />
+            <button className="button button--outline button--small publisher-listing-remove" type="button" disabled={busyId === product.id} onClick={() => void removeListing(product.id, submission.product_name)}><Trash2 size={14} />{busyId === product.id ? "Removing…" : "Delete listing"}</button>
+          </div>}
+        </>}
+        {["draft", "uploading", "rejected"].includes(submission.status) && <><Link className="text-link submission-continue" to={"/publish?draft=" + submission.id}>Continue this submission <ArrowRight size={14} /></Link><SubmissionEditor submission={submission} onSaved={() => void refresh()} /></>}
+        {submission.status === "pending_review" && <button className="button button--outline button--small" disabled={busyId === submission.id} onClick={() => void withdraw(submission.id)}>{busyId === submission.id ? "Withdrawing…" : "Withdraw pending submission"}</button>}
+      </article>;
     })}</div>}
   </main>;
+}
+
+function PublishedListingEditor({ productId, submission, onSaved }: { productId: string; submission: Submission; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [pricingStatus, setPricingStatus] = useState(submission.pricing_status);
+  const [operatingSystems, setOperatingSystems] = useState(submission.operating_systems);
+  const categories = submission.product_type === "game" ? gameGenres : softwareCategories;
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    setError("");
+    const form = new FormData(event.currentTarget);
+    const externalCheckoutUrl = pricingStatus === "paid" ? normalizeGumroadProductUrl(String(form.get("external_checkout_url") ?? "")) : null;
+    if (pricingStatus === "paid" && !externalCheckoutUrl) { setError("Add a valid HTTPS Gumroad product page for paid listings."); return; }
+    if (!operatingSystems.length) { setError("Choose at least one supported operating system."); return; }
+    setBusy(true);
+    const { error: updateError } = await supabase.functions.invoke("manage-publisher-listing", {
+      body: {
+        action: "update",
+        productId,
+        listing: {
+          publisherName: String(form.get("publisher_name")).trim(),
+          contactEmail: String(form.get("contact_email")).trim(),
+          name: String(form.get("product_name")).trim(),
+          category: String(form.get("category")),
+          shortDescription: String(form.get("short_description")).trim(),
+          description: String(form.get("description")).trim(),
+          version: String(form.get("version")).trim(),
+          operatingSystems,
+          license: String(form.get("license")).trim(),
+          licenseType: String(form.get("license_type")),
+          officialWebsite: String(form.get("official_website")).trim() || null,
+          pricingStatus,
+          externalCheckoutUrl,
+        },
+      },
+    });
+    if (updateError) setError(await functionErrorMessage(updateError)); else onSaved();
+    setBusy(false);
+  }
+
+  function toggleOperatingSystem(system: string) {
+    setOperatingSystems((current) => current.includes(system) ? current.filter((item) => item !== system) : [...current, system]);
+  }
+
+  return <details className="submission-edit publisher-listing-editor">
+    <summary>Customize listing information <ChevronDown size={15} /></summary>
+    <form className="publisher-form publisher-form--compact" onSubmit={(event) => void save(event)}>
+      <div className="form-grid">
+        <label>Publisher<input name="publisher_name" required maxLength={120} defaultValue={submission.publisher_name} /></label>
+        <label>Contact email<input name="contact_email" required type="email" defaultValue={submission.contact_email} /></label>
+        <label>Product name<input name="product_name" required maxLength={160} defaultValue={submission.product_name} /></label>
+        <label>Category<select name="category" defaultValue={submission.category}>{categories.map((category) => <option key={category}>{category}</option>)}</select></label>
+        <label className="form-grid__full">Short description<textarea name="short_description" required minLength={20} maxLength={240} rows={3} defaultValue={submission.short_description} /></label>
+        <label className="form-grid__full">Detailed description<textarea name="description" required minLength={40} maxLength={8000} rows={5} defaultValue={submission.description} /></label>
+        <label>Version<input name="version" required maxLength={80} defaultValue={submission.version} /></label>
+        <label>License<input name="license" required maxLength={160} defaultValue={submission.license} /></label>
+        <label>License type<select name="license_type" defaultValue={submission.license_type}>{LICENSE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>Availability<select name="pricing_status" value={pricingStatus} onChange={(event) => setPricingStatus(event.target.value as Submission["pricing_status"])}><option value="free">Free</option><option value="paid">Paid · Gumroad checkout</option><option value="unlisted">Listing only</option></select></label>
+        <fieldset className="listing-os-fieldset form-grid__full"><legend>Supported operating systems</legend>{OPERATING_SYSTEMS.map((system) => <label key={system}><input type="checkbox" checked={operatingSystems.includes(system)} onChange={() => toggleOperatingSystem(system)} />{system}</label>)}</fieldset>
+        {pricingStatus === "paid" && <label className="form-grid__full">Gumroad product page<input name="external_checkout_url" required type="url" defaultValue={submission.external_checkout_url ?? ""} placeholder="https://yourname.gumroad.com/l/product" /><small>The purchase price and payment are handled on Gumroad.</small></label>}
+        <label className="form-grid__full">Official website<input name="official_website" type="url" defaultValue={submission.official_website ?? ""} placeholder="https://example.com" /></label>
+      </div>
+      {error && <p className="form-alert form-alert--error" role="alert">{error}</p>}
+      <button className="button button--primary button--small" disabled={busy}>{busy ? "Saving…" : "Save listing information"}</button>
+    </form>
+  </details>;
 }
 
 export function AdminModerationPage() {
