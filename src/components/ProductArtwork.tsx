@@ -1,4 +1,4 @@
-import storeMark from "../assets/softish-store-mark.png";
+import storeMark from "../assets/softish-mark.png";
 import type { Product } from "../data/products";
 
 export function ProductArtwork({ product, variant = "card" }: { product: Product; variant?: "card" | "feature" }) {

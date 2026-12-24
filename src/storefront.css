@@ -40,8 +40,8 @@ body { color: var(--ink); background: var(--paper); }
 .site-header { position: sticky; top: 0; z-index: 30; background: rgba(250, 250, 247, .97); border-bottom: 1px solid #e6e7e3; backdrop-filter: blur(12px); }
 .header-main { width: min(100% - 72px, 1380px); min-height: 76px; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(190px, 250px) auto; align-items: center; gap: clamp(18px, 2.2vw, 34px); margin-inline: auto; }
 .brand { gap: 8px; color: #1d2730; font-size: 17px; letter-spacing: -.045em; }
-.brand-mark { width: 30px; height: 34px; }
-.brand-store { color: #6650a8; font-size: 9px; letter-spacing: .11em; }
+.brand-mark { width: 40px; height: 40px; }
+.brand-store { color: #147da9; font-size: 9px; letter-spacing: .11em; }
 .primary-nav { height: auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: clamp(14px, 1.8vw, 27px); }
 .nav-link, .nav-category-menu > summary { position: relative; min-height: 40px; display: inline-flex; align-items: center; gap: 5px; color: #4e5962; font-size: 13px; font-weight: 530; white-space: nowrap; }
 .nav-link:hover, .nav-link.is-active, .nav-category-menu[open] > summary { color: var(--blue-2); }
@@ -301,7 +301,7 @@ body { color: var(--ink); background: var(--paper); }
 .footer-inner, .footer-bottom { width: min(100% - 88px, 1320px); }
 .footer-inner { gap: 42px; }
 .brand--footer { color: #f6f8fa; }
-.brand--footer .brand-store { color: #9fc2f5; }
+.brand--footer .brand-store { color: #8ed6ed; }
 .footer-intro p { color: #aebbc6; font-size: 13px; }
 .footer-heading { color: #94a5b2; font-size: 9px; }
 .footer-column a { color: #d0d9e0; font-size: 11px; }
@@ -344,7 +344,7 @@ body { color: var(--ink); background: var(--paper); }
   .header-search--mobile, .mobile-primary-nav { width: min(100% - 40px, 1380px); }
   .banner-upload-option { align-items: flex-start; flex-direction: column; }
   .brand { font-size: 16px; }
-  .brand-mark { width: 28px; height: 31px; }
+  .brand-mark { width: 36px; height: 36px; }
   .header-actions { gap: 9px; }
   .account-menu > summary { width: 36px; justify-content: center; }
   .account-menu > summary svg:last-child { display: none; }
@@ -553,6 +553,11 @@ html[data-catalog-density="compact"] .product-card__description { min-height: 34
 .settings-link-list strong { color: #26343d; font-size: 12px; font-weight: 620; }
 .settings-link-list small { color: #879196; font-size: 10px; }
 .settings-link-list > a:hover strong { color: var(--blue-2); }
+
+/* The supplied symbol is paired with a quiet typographic wordmark. */
+.brand { gap: 9px; }
+.brand-mark { flex: 0 0 auto; object-fit: contain; }
+.auth-aside__logo { width: clamp(145px, 18vw, 205px); height: auto; align-self: flex-start; margin: 0 0 10px -6px; object-fit: contain; filter: drop-shadow(0 10px 18px rgba(5,18,27,.15)); }
 
 @media (min-width: 1121px) {
   .browse-shelf .category-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }

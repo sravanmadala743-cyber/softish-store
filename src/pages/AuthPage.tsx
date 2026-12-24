@@ -5,7 +5,7 @@ import { useAuth } from "../state/authContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { safeInAppReturnTo } from "../lib/navigation";
 import { Brand } from "../components/Brand";
-import storeLogo from "../assets/softish-store-logo.png";
+import storeMark from "../assets/softish-mark.png";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -104,7 +104,7 @@ export function AuthPage() {
         </>}
         <p className="auth-legal">By continuing, you agree to Softish's <Link to="/terms">terms</Link> and <Link to="/privacy">privacy notice</Link>.</p>
       </section>
-      <aside className="auth-aside" aria-hidden="true"><img className="auth-aside__logo" src={storeLogo} alt="" /><div className="auth-aside__line" /><p>Independent software.<br /><em>Carefully considered.</em></p><small>SOFTISH STORE&nbsp; / &nbsp;{mode === "signup" ? "JOIN" : "ACCESS"}</small></aside>
+      <aside className="auth-aside" aria-hidden="true"><img className="auth-aside__logo" src={storeMark} alt="" width="205" height="205" decoding="async" /><div className="auth-aside__line" /><p>Independent software.<br /><em>Carefully considered.</em></p><small>SOFTISH STORE&nbsp; / &nbsp;{mode === "signup" ? "JOIN" : "ACCESS"}</small></aside>
     </main>
   );
 }
