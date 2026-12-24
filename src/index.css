@@ -253,6 +253,17 @@ img, svg { display: block; }
 .detail-price small { max-width: 190px; color: #899191; font-size: 9px; line-height: 1.55; text-align: right; }
 .detail-actions { display: grid; gap: 9px; margin-top: 15px; }
 .detail-actions .button { min-height: 47px; }
+.product-downloads { margin-top: 17px; padding: 15px 0 2px; border-top: 1px solid var(--line); }
+.product-downloads__heading { display: flex; align-items: center; justify-content: space-between; color: #637c86; }
+.product-downloads__heading h2 { margin: 5px 0 0; color: var(--blue); font-size: 19px; font-weight: 600; letter-spacing: -.03em; }
+.product-downloads__intro { margin: 8px 0 13px; color: #788486; font-size: 10px; line-height: 1.65; }
+.product-downloads__state { display: flex; align-items: center; gap: 7px; margin: 12px 0; color: #788486; font-size: 10px; }
+.product-downloads__list { margin: 0; padding: 0; list-style: none; }
+.product-download-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+.product-download-file__details { min-width: 0; display: grid; gap: 4px; }
+.product-download-file__details strong { overflow-wrap: anywhere; color: #364b52; font-size: 10px; font-weight: 600; }
+.product-download-file__details span { color: #7c898b; font-size: 9px; }
+.product-download-file .button { flex: 0 0 auto; }
 .distribution-note { display: flex; gap: 12px; margin-top: 18px; padding: 14px; background: #edf1ef; }
 .distribution-mark { flex: 0 0 auto; color: var(--blue); }
 .distribution-note strong { display: block; color: #344b55; font-size: 10px; font-weight: 700; }
@@ -535,6 +546,11 @@ img, svg { display: block; }
 .upload-file__main { min-width: 0; display: grid; gap: 4px; }
 .upload-file__main strong { overflow: hidden; color: #34484f; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .upload-file__main small { overflow-wrap: anywhere; color: #879191; font-size: 9px; line-height: 1.5; }
+.upload-platforms { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; margin: 4px 0 0; padding: 0; border: 0; }
+.upload-platforms legend { width: 100%; margin-bottom: 1px; color: #738184; font-size: 9px; font-weight: 600; }
+.upload-platforms label { display: inline-flex !important; align-items: center; gap: 5px !important; color: #596c70 !important; font-size: 9px !important; font-weight: 500 !important; cursor: pointer; }
+.upload-platforms input { width: 13px; height: 13px; margin: 0; accent-color: var(--blue); }
+.upload-platforms:disabled { opacity: .66; }
 .upload-file__size { color: #6f7c7f; font-size: 10px; }
 .remove-file { width: 30px; height: 30px; display: grid; place-items: center; border: 0; background: transparent; color: #8c9696; cursor: pointer; }
 .remove-file:hover { color: #a84335; }
@@ -681,6 +697,8 @@ img, svg { display: block; }
   .guidance-note, .publisher-guidance > .text-link { grid-column: auto; }
   .upload-file { grid-template-columns: 23px minmax(0, 1fr) 30px; gap: 7px; }
   .upload-file__size { display: none; }
+  .product-download-file { align-items: flex-start; flex-direction: column; }
+  .product-download-file .button { min-height: 35px; }
   .publisher-empty { padding: 28px 23px; }
   .submission-card { padding: 17px; }
   .submission-card__top { flex-direction: column; }

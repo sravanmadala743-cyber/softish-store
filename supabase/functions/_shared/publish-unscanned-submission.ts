@@ -15,13 +15,14 @@ type SubmissionFile = {
   sha256: string | null;
   byte_size: number;
   file_kind: "distribution" | ArtworkKind;
+  supported_systems: string[] | null;
   malware_scan_status: string;
   safety_status: string;
 };
 
 export async function publishUnscannedSubmission(admin: SupabaseClient, submissionId: string) {
   const { data: submission, error: submissionError } = await admin.from("product_submissions")
-    .select("owner_id,status,pricing_status,external_checkout_url").eq("id", submissionId).maybeSingle();
+    .select("owner_id,status,pricing_status,external_checkout_url,operating_systems").eq("id", submissionId).maybeSingle();
   if (submissionError || !submission) throw new Error("Submission details could not be loaded.");
   if (submission.status !== "pending_review") throw new Error("This submission is not ready to publish.");
   if (submission.pricing_status === "paid" && (
@@ -32,7 +33,7 @@ export async function publishUnscannedSubmission(admin: SupabaseClient, submissi
   }
 
   const { data: files, error: filesError } = await admin.from("submission_files")
-    .select("owner_id,storage_path,storage_provider,storage_etag,original_filename,sha256,byte_size,file_kind,malware_scan_status,safety_status")
+    .select("owner_id,storage_path,storage_provider,storage_etag,original_filename,sha256,byte_size,file_kind,supported_systems,malware_scan_status,safety_status")
     .eq("submission_id", submissionId).order("created_at", { ascending: true });
   if (filesError) throw new Error("Submission files could not be loaded.");
   const submissionFiles = (files ?? []) as SubmissionFile[];
@@ -57,6 +58,10 @@ export async function publishUnscannedSubmission(admin: SupabaseClient, submissi
       const currentUnscanned = file.malware_scan_status === "not_configured" && file.safety_status === "unverified";
       const legacyScanned = file.malware_scan_status === "clean" && file.safety_status === "scanned";
       if (!currentUnscanned && !legacyScanned) throw new Error("A file has an incomplete or rejected legacy validation state.");
+      if (file.file_kind === "distribution" && (file.supported_systems ?? []).some((system) =>
+        !submission.operating_systems?.includes(system))) {
+        throw new Error(`The platform tags for ${file.original_filename} must match the product's supported operating systems.`);
+      }
 
       if (file.storage_provider === "b2") {
         if (file.file_kind !== "distribution" || !b2Config || !b2Client || !file.storage_etag || file.sha256 !== null) {

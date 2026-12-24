@@ -39,12 +39,12 @@ type FileKind = "distribution" | ArtworkKind;
 type SubmittedFile = {
   id: string; submission_id: string; original_filename: string; storage_path: string;
   storage_provider: "supabase" | "b2"; storage_etag: string | null;
-  byte_size: number; content_type: string; sha256: string | null; safety_status: string;
+  byte_size: number; content_type: string; sha256: string | null; supported_systems: string[]; safety_status: string;
   malware_scan_status: string; scan_engine_count: number | null; scan_detected_count: number | null;
   scan_engine_version: string | null; scan_started_at: string | null; scan_completed_at: string | null;
   created_at: string; file_kind: FileKind; previewUrl?: string;
 };
-type QueueItem = { id: string; file: File; kind: FileKind; state: "queued" | "uploading" | "complete" | "error"; progress: number; error?: string; path?: string; sessionId?: string; fileId?: string; provider?: "supabase" | "b2" };
+type QueueItem = { id: string; file: File; kind: FileKind; supportedSystems: string[]; state: "queued" | "uploading" | "complete" | "error"; progress: number; error?: string; path?: string; sessionId?: string; fileId?: string; provider?: "supabase" | "b2" };
 type SubmissionRecords = { submissions: Submission[]; files: SubmittedFile[]; error: string };
 type ModerationLog = { id: string; action: string; reason: string | null; created_at: string; submission_id: string | null };
 type ModerationRecords = { authorized: boolean; submissions: Submission[]; files: SubmittedFile[]; logs: ModerationLog[]; error: string };
@@ -111,7 +111,7 @@ async function requestSubmissionRecords(userId: string): Promise<SubmissionRecor
   const submissions = (data ?? []) as Submission[];
   if (!submissions.length) return { submissions, files: [], error: "" };
   const { data: fileData, error: fileError } = await supabase.from("submission_files")
-    .select("id,submission_id,original_filename,storage_path,storage_provider,storage_etag,byte_size,content_type,sha256,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
+    .select("id,submission_id,original_filename,storage_path,storage_provider,storage_etag,byte_size,content_type,sha256,supported_systems,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
     .in("submission_id", submissions.map((submission) => submission.id));
   return { submissions, files: (fileData ?? []) as SubmittedFile[], error: fileError?.message ?? "" };
 }
@@ -131,7 +131,7 @@ async function requestModerationRecords(userId: string): Promise<ModerationRecor
   let error = "";
   if (submissions.length) {
     const { data: fileRows, error: fileError } = await client.from("submission_files")
-      .select("id,submission_id,original_filename,storage_path,storage_provider,storage_etag,byte_size,content_type,sha256,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
+      .select("id,submission_id,original_filename,storage_path,storage_provider,storage_etag,byte_size,content_type,sha256,supported_systems,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
       .in("submission_id", submissions.map((submission) => submission.id));
     if (fileError) error = fileError.message;
     files = (fileRows ?? []) as SubmittedFile[];
@@ -269,7 +269,7 @@ export function PublisherSubmissionPage() {
       setOfficialWebsite(data.official_website ?? "");
       setExternalCheckoutUrl(data.external_checkout_url ?? "");
       const { data: files, error: fileError } = await supabase.from("submission_files")
-        .select("id,submission_id,original_filename,storage_path,storage_provider,storage_etag,byte_size,content_type,sha256,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
+        .select("id,submission_id,original_filename,storage_path,storage_provider,storage_etag,byte_size,content_type,sha256,supported_systems,safety_status,malware_scan_status,scan_engine_count,scan_detected_count,scan_engine_version,scan_started_at,scan_completed_at,created_at,file_kind")
         .eq("submission_id", draftId);
       if (!active) return;
       if (fileError) setError(fileError.message);
@@ -326,7 +326,11 @@ export function PublisherSubmissionPage() {
         setError(`A listing can include up to ${MAX_SCREENSHOTS} screenshots.`); continue;
       }
       existingNames.add(file.name.toLowerCase());
-      accepted.push({ id: crypto.randomUUID(), file, kind, state: "queued", progress: 0 });
+      accepted.push({
+        id: crypto.randomUUID(), file, kind,
+        supportedSystems: kind === "distribution" ? [...(interrupted?.supported_systems?.length ? interrupted.supported_systems : systems)] : [],
+        state: "queued", progress: 0,
+      });
     }
     const nextQueue = [...queue, ...accepted];
     const nextSelectedFiles = new Set(nextQueue.map((item) => `${item.file.name.toLowerCase()}:${item.file.size}:${item.file.lastModified}`));
@@ -341,7 +345,7 @@ export function PublisherSubmissionPage() {
     event.currentTarget.value = "";
   }
 
-  async function startTusUpload(file: File, path: string, itemId: string, activeSubmissionId: string, kind: FileKind) {
+  async function startTusUpload(file: File, path: string, itemId: string, activeSubmissionId: string, kind: FileKind, supportedSystems: string[]) {
     if (!session || !supabase) throw new Error("Your session expired. Sign in again before uploading.");
     const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
     await new Promise<void>((resolve, reject) => {
@@ -363,18 +367,19 @@ export function PublisherSubmissionPage() {
       upload.start();
     });
     const { error: registerError } = await supabase.functions.invoke("register-submission-file", {
-      body: { submissionId: activeSubmissionId, storagePath: path, originalFilename: file.name, fileKind: kind },
+      body: { submissionId: activeSubmissionId, storagePath: path, originalFilename: file.name, fileKind: kind, supportedSystems },
     });
     if (registerError) throw registerError;
   }
 
-  async function startB2Upload(file: File, itemId: string, activeSubmissionId: string) {
+  async function startB2Upload(file: File, itemId: string, activeSubmissionId: string, itemSupportedSystems: string[]) {
     const result = await resumeOrStartB2Upload({
       file,
       submissionId: activeSubmissionId,
+      supportedSystems: itemSupportedSystems,
       onSession(sessionInfo) {
         setQueue((current) => current.map((item) => item.id === itemId
-          ? { ...item, sessionId: sessionInfo.id, provider: "b2" }
+          ? { ...item, sessionId: sessionInfo.id, provider: "b2", supportedSystems: sessionInfo.supportedSystems }
           : item));
       },
       onProgress(percent) {
@@ -384,6 +389,38 @@ export function PublisherSubmissionPage() {
     });
     setPendingB2Uploads((current) => current.filter((upload) => upload.original_filename.toLowerCase() !== file.name.toLowerCase()));
     return result;
+  }
+
+  function toggleQueuedPlatform(itemId: string, system: string, checked: boolean) {
+    setQueue((current) => current.map((item) => {
+      if (item.id !== itemId) return item;
+      const next = checked
+        ? [...new Set([...item.supportedSystems, system])]
+        : item.supportedSystems.filter((entry) => entry !== system);
+      return { ...item, supportedSystems: next };
+    }));
+  }
+
+  async function saveExistingFilePlatforms(file: SubmittedFile, nextSystems: string[]) {
+    if (!supabase || nextSystems.length === 0) return;
+    setBusy(true); setError("");
+    try {
+      const { error: updateError } = await supabase.functions.invoke("b2-submission-upload", {
+        body: { action: "set-platforms", fileId: file.id, supportedSystems: nextSystems },
+      });
+      if (updateError) throw new Error(await functionErrorMessage(updateError));
+      setExistingFiles((current) => current.map((entry) => entry.id === file.id
+        ? { ...entry, supported_systems: nextSystems }
+        : entry));
+    } catch (updateError) { setError(errorMessage(updateError)); }
+    finally { setBusy(false); }
+  }
+
+  function toggleExistingPlatform(file: SubmittedFile, system: string, checked: boolean) {
+    const current = file.supported_systems?.length ? file.supported_systems : [...systems];
+    const next = checked ? [...new Set([...current, system])] : current.filter((entry) => entry !== system);
+    if (!next.length) { setError("Each distribution file must support at least one operating system."); return; }
+    void saveExistingFilePlatforms(file, next);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -398,6 +435,12 @@ export function PublisherSubmissionPage() {
       const priceAmountMinor = null;
       if (![...existingFiles.map((item) => item.file_kind), ...queue.map((item) => item.kind)].includes("distribution")) throw new Error("Select at least one distribution file to submit. Product images are optional.");
       if (!systems.length) throw new Error("Choose at least one supported operating system.");
+      const queuePlatformError = queue.find((item) => item.kind === "distribution"
+        && (!item.supportedSystems.length || item.supportedSystems.some((system) => !systems.includes(system))));
+      if (queuePlatformError) throw new Error(`Choose valid supported platforms for ${queuePlatformError.file.name}.`);
+      const existingPlatformError = existingFiles.find((item) => item.file_kind === "distribution"
+        && item.supported_systems?.some((system) => !systems.includes(system)));
+      if (existingPlatformError) throw new Error(`Update the platform tags for ${existingPlatformError.original_filename} to match the product's supported operating systems.`);
       let idForUpload = submissionId;
       if (!idForUpload) {
         const profileResult = await supabase.from("publisher_profiles").upsert({
@@ -426,7 +469,7 @@ export function PublisherSubmissionPage() {
         try {
           if (item.kind === "distribution") {
             try {
-              const uploaded = await startB2Upload(item.file, item.id, idForUpload);
+              const uploaded = await startB2Upload(item.file, item.id, idForUpload, item.supportedSystems);
               setQueue((current) => current.map((entry) => entry.id === item.id
                 ? { ...entry, state: "complete", progress: 100, sessionId: undefined, fileId: uploaded.fileId, provider: "b2" }
                 : entry));
@@ -448,7 +491,7 @@ export function PublisherSubmissionPage() {
               setQueue((current) => current.map((entry) => entry.id === item.id
                 ? { ...entry, provider: "supabase", path, progress: 0 }
                 : entry));
-              await startTusUpload(item.file, path, item.id, idForUpload, item.kind);
+              await startTusUpload(item.file, path, item.id, idForUpload, item.kind, item.supportedSystems);
               setQueue((current) => current.map((entry) => entry.id === item.id
                 ? { ...entry, state: "complete", progress: 100, path, provider: "supabase" }
                 : entry));
@@ -456,7 +499,7 @@ export function PublisherSubmissionPage() {
           } else {
             const path = `${user.id}/${idForUpload}/${crypto.randomUUID()}_${fieldStorageName(item.file.name)}`;
             setQueue((current) => current.map((entry) => entry.id === item.id ? { ...entry, path, provider: "supabase" } : entry));
-            await startTusUpload(item.file, path, item.id, idForUpload, item.kind);
+            await startTusUpload(item.file, path, item.id, idForUpload, item.kind, item.supportedSystems);
             setQueue((current) => current.map((entry) => entry.id === item.id
               ? { ...entry, state: "complete", progress: 100, path, provider: "supabase" }
               : entry));
@@ -545,7 +588,7 @@ export function PublisherSubmissionPage() {
           <section className="form-section">
             <span className="form-section__index">04 / Files and artwork</span>
             <h2>Prepare your listing</h2>
-            <p className="form-section__help">A distribution file is required. Add a banner, product icon, and up to eight screenshots to make your approved listing easier to recognize.</p>
+            <p className="form-section__help">Upload a separate installer or archive for each platform, like a Windows installer and a macOS archive. Tag every package with the systems it supports so buyers can choose the right download. Add banner artwork, an icon and up to eight screenshots as well.</p>
             <label className="file-picker">
               <input type="file" multiple accept=".exe,.msi,.zip,.7z,.rar,.msix" disabled={busy || loadingDraft || uploadLimitsLoading} onChange={(event) => addFiles(event, "distribution")} />
               <UploadCloud size={23} /><strong>{submissionId ? "Add files to this draft" : "Choose one or more files"}</strong>
@@ -581,19 +624,19 @@ export function PublisherSubmissionPage() {
             {(existingFiles.length > 0 || queue.length > 0 || pendingB2Uploads.length > 0) && <div className="upload-list" aria-live="polite">
               {existingFiles.map((file) => <div className="upload-file" key={file.id}>
                 <span className="upload-file__icon">{file.file_kind === "distribution" ? <FileCheck2 size={17} /> : <ImageIcon size={17} />}</span>
-                <div className="upload-file__main"><strong>{file.original_filename}</strong><small>{fileKindLabel(file.file_kind)} · {readableSize(file.byte_size)} · {fileValidationLabel(file)}</small></div>
+                <div className="upload-file__main"><strong>{file.original_filename}</strong><small>{fileKindLabel(file.file_kind)} · {readableSize(file.byte_size)} · {fileValidationLabel(file)}</small>{file.file_kind === "distribution" && <fieldset className="upload-platforms" disabled={busy || loadingDraft}><legend>Download for</legend>{systems.map((system) => <label key={system}><input type="checkbox" checked={(file.supported_systems?.length ? file.supported_systems : systems).includes(system)} onChange={(event) => toggleExistingPlatform(file, system, event.target.checked)} />{system}</label>)}</fieldset>}</div>
                 <button type="button" className="remove-file" aria-label={"Remove " + file.original_filename} disabled={busy} onClick={() => void removeExistingFile(file)}><Trash2 size={16} /></button>
                 <span className="upload-file__size">{readableSize(file.byte_size)}</span>
               </div>)}
               {queue.map((item) => <div className="upload-file" key={item.id}>
                 <span className="upload-file__icon">{item.kind !== "distribution" ? <ImageIcon size={17} /> : item.state === "complete" ? <FileCheck2 size={17} /> : item.state === "error" ? <FileWarning size={17} /> : <FileArchive size={17} />}</span>
-                <div className="upload-file__main"><strong>{item.file.name}</strong><small>{fileKindLabel(item.kind)} · {readableSize(item.file.size)}{item.state === "complete" ? " · uploaded; format and metadata checks passed" : item.state === "error" ? " · " + item.error : item.state === "uploading" ? " · " + item.progress + "% uploaded" : " · ready"}</small>{item.state === "uploading" && <span className="upload-progress"><i style={{ width: String(item.progress) + "%" }} /></span>}</div>
+                <div className="upload-file__main"><strong>{item.file.name}</strong><small>{fileKindLabel(item.kind)} · {readableSize(item.file.size)}{item.state === "complete" ? " · uploaded; format and metadata checks passed" : item.state === "error" ? " · " + item.error : item.state === "uploading" ? " · " + item.progress + "% uploaded" : " · ready"}</small>{item.state === "uploading" && <span className="upload-progress"><i style={{ width: String(item.progress) + "%" }} /></span>}{item.kind === "distribution" && <fieldset className="upload-platforms" disabled={busy || loadingDraft}><legend>This package runs on</legend>{systems.map((system) => <label key={system}><input type="checkbox" checked={item.supportedSystems.includes(system)} onChange={(event) => toggleQueuedPlatform(item.id, system, event.target.checked)} />{system}</label>)}</fieldset>}</div>
                 <button type="button" className="remove-file" aria-label={"Remove " + item.file.name} disabled={busy} onClick={() => void removeQueued(item.id)}><Trash2 size={16} /></button>
                 <span className="upload-file__size">{readableSize(item.file.size)}</span>
               </div>)}
               {pendingB2Uploads.map((upload) => <div className="upload-file" key={upload.id}>
                 <span className="upload-file__icon"><FileWarning size={17} /></span>
-                <div className="upload-file__main"><strong>{upload.original_filename}</strong><small>{upload.completed_at ? "Upload complete; registration can resume" : "Interrupted B2 upload"} · {readableSize(Number(upload.expected_size))} · reselect the exact file to resume</small></div>
+                <div className="upload-file__main"><strong>{upload.original_filename}</strong><small>{upload.completed_at ? "Upload complete; registration can resume" : "Interrupted B2 upload"} · {readableSize(Number(upload.expected_size))} · reselect the exact file to resume</small>{upload.supported_systems?.length ? <small>Platform tags: {upload.supported_systems.join(", ")}</small> : null}</div>
                 <button type="button" className="remove-file" aria-label={`Discard interrupted upload ${upload.original_filename}`} disabled={busy} onClick={() => void discardPendingB2Upload(upload)}><Trash2 size={16} /></button>
                 <span className="upload-file__size">{readableSize(Number(upload.expected_size))}</span>
               </div>)}

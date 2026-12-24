@@ -91,9 +91,12 @@ The frontend automatically selects B2 when the server reports all required secre
 - The authenticated Edge Function checks publisher ownership, allowed submission state, file size, current session and submission quota before issuing short-lived URLs.
 - A retry asks B2 for its authoritative uploaded part list and resumes missing parts. Upload progress comes from the browser's actual network events.
 - Completion checks every part, server-observed size, object metadata, expected key ownership, content type and file signature before registering the file in PostgreSQL.
-- New files remain private. Download authorization checks active product visibility, publisher ownership and any required purchase entitlement before generating a 60-second signed URL.
+- Publishers can attach multiple packages to one product and tag each package for the operating systems it supports, such as a Windows installer and a macOS archive. The product's declared operating systems and every package tag are checked together before publication.
+- The product page lists each available package by filename, supported platforms and size. It does not sign a batch of URLs or silently choose the first file; a 60-second URL is minted only after the buyer chooses a package and the backend rechecks product visibility, ownership and any required entitlement.
 - The existing Supabase Storage download path remains available for older files; no object migration is required.
 - File signature checks validate format and metadata; they are not malware scanning and do not establish that a binary is safe.
+
+For clear releases, upload one ready-to-run installer or archive per platform build. Keep the version number consistent across packages in a release and make sure each package includes everything the selected platform needs. Buyers choose the file matching their OS. Softish currently uses one version per listing and does not create incremental patches or manage Butler-style build channels.
 
 ## Verification checklist
 

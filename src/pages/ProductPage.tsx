@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowUpRight, ExternalLink, Heart, LoaderCircle, ArrowDownToLine } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ProductArtwork } from "../components/ProductArtwork";
 import { GumroadAttribution } from "../components/GumroadAttribution";
 import type { Product } from "../data/products";
@@ -24,14 +24,55 @@ function licenseLabel(product: Product) {
   return product.licenseType;
 }
 
+type ProductDownloadFile = {
+  id: string;
+  filename: string;
+  bytes: number;
+  contentType: string;
+  supportedSystems: string[];
+};
+
+function fileSize(bytes: number) {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
 export function ProductPage() {
   const { slug } = useParams();
   const { products, loading, error } = useProducts();
   const product = products.find((item) => item.slug === slug);
   const { contains, toggle, error: wishlistError } = useWishlist();
-  const [downloadBusy, setDownloadBusy] = useState(false);
   const [downloadError, setDownloadError] = useState("");
+  const [downloadManifest, setDownloadManifest] = useState<{ productId: string; files?: ProductDownloadFile[]; error?: string } | null>(null);
+  const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
+  const downloadableProductId = product?.price.kind === "free" && product.distributionType === "softish-hosted" ? product.id : null;
+  const currentDownloadManifest = downloadableProductId && downloadManifest?.productId === downloadableProductId ? downloadManifest : null;
+  const downloadFiles = currentDownloadManifest?.files ?? [];
+  const downloadFilesLoading = Boolean(downloadableProductId && !currentDownloadManifest);
+  const downloadFilesError = currentDownloadManifest?.error ?? "";
   useDocumentTitle(product?.name ?? "Product listing");
+
+  useEffect(() => {
+    if (!supabase || !downloadableProductId) return;
+    let active = true;
+    void (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke("download-purchased-product", {
+          body: { action: "list", productId: downloadableProductId },
+        });
+        if (!active) return;
+        if (error) {
+          setDownloadManifest({ productId: downloadableProductId, error: error.message });
+        } else {
+          setDownloadManifest({ productId: downloadableProductId, files: (data?.files ?? []) as ProductDownloadFile[] });
+        }
+      } catch {
+        if (active) setDownloadManifest({ productId: downloadableProductId, error: "The download list could not be loaded. Try again in a moment." });
+      }
+    })();
+    return () => { active = false; };
+  }, [downloadableProductId]);
 
   if (loading) return <main className="not-found page-frame"><span className="eyebrow">Softish catalogue</span><h1>Loading this listing.</h1><p>Please wait while the approved catalogue is checked.</p></main>;
   if (error) return <main className="not-found page-frame"><span className="eyebrow">Catalogue unavailable</span><h1>We could not load this listing.</h1><p>{error}</p><Link className="button button--primary" to="/discover">Back to Discover <ArrowLeft size={16} /></Link></main>;
@@ -43,15 +84,22 @@ export function ProductPage() {
     ? normalizeGumroadProductUrl(product.externalCheckoutUrl ?? "")
     : null;
 
-  async function downloadFree() {
-    if (!product) return;
-    if (!supabase) return;
-    setDownloadBusy(true); setDownloadError("");
-    const { data, error: downloadError } = await supabase.functions.invoke("download-purchased-product", { body: { productId: product.id } });
-    setDownloadBusy(false);
-    if (downloadError) { setDownloadError(downloadError.message); return; }
-    const url = data?.downloads?.[0]?.url as string | undefined;
-    if (url) window.location.assign(url); else setDownloadError("An authorized download is not available.");
+  async function downloadFile(fileId: string) {
+    if (!product || !supabase) return;
+    setDownloadingFileId(fileId); setDownloadError("");
+    try {
+      const { data, error: requestError } = await supabase.functions.invoke("download-purchased-product", {
+        body: { action: "download", productId: product.id, fileId },
+      });
+      if (requestError) throw requestError;
+      const url = data?.file?.url as string | undefined;
+      if (url) window.location.assign(url);
+      else setDownloadError("An authorized download is not available.");
+    } catch (requestError) {
+      setDownloadError(requestError instanceof Error ? requestError.message : "The download could not be authorized. Try again.");
+    } finally {
+      setDownloadingFileId(null);
+    }
   }
 
   return (
@@ -84,8 +132,23 @@ export function ProductPage() {
             <p className="payment-legal-note">You’ll complete the purchase and receive the download through Gumroad. Softish does not receive payment data, verify the transaction, create a purchase entitlement, or deliver this paid file. Gumroad displays the current price and available payment methods.</p>
           </>}
           {product.price.kind === "paid" && !gumroadCheckoutUrl && <p className="form-alert form-alert--error" role="status">A valid Gumroad checkout link is not available for this listing. Contact the publisher.</p>}
-          {product.price.kind === "free" && product.distributionType === "softish-hosted" && <button className="button button--primary button--wide" type="button" disabled={downloadBusy} onClick={() => void downloadFree()}>{downloadBusy ? <LoaderCircle size={16} className="spin" /> : <ArrowDownToLine size={16} />}Download free product</button>}
-          {downloadError && <p className="form-alert form-alert--error" role="alert">{downloadError}</p>}
+          {product.price.kind === "free" && product.distributionType === "softish-hosted" && <section className="product-downloads" aria-labelledby="product-downloads-title">
+            <div className="product-downloads__heading"><div><span className="eyebrow">Choose a package</span><h2 id="product-downloads-title">Downloads</h2></div><ArrowDownToLine size={19} aria-hidden="true" /></div>
+            <p className="product-downloads__intro">Pick the file for your operating system. Each link is authorized when you request it and expires shortly afterward.</p>
+            {downloadFilesLoading && <p className="product-downloads__state" role="status"><LoaderCircle size={15} className="spin" /> Checking available files…</p>}
+            {downloadFilesError && <p className="form-alert form-alert--error" role="alert">{downloadFilesError}</p>}
+            {!downloadFilesLoading && !downloadFilesError && downloadFiles.length === 0 && <p className="product-downloads__state">The publisher has not attached a downloadable package.</p>}
+            {downloadFiles.length > 0 && <ul className="product-downloads__list">
+              {downloadFiles.map((file) => <li key={file.id} className="product-download-file">
+                <div className="product-download-file__details"><strong>{file.filename}</strong><span>{file.supportedSystems.join(" · ")} · {fileSize(file.bytes)}</span></div>
+                <button className="button button--outline button--small" type="button" disabled={downloadingFileId !== null} onClick={() => void downloadFile(file.id)}>
+                  {downloadingFileId === file.id ? <LoaderCircle size={15} className="spin" /> : <ArrowDownToLine size={15} />}
+                  {downloadingFileId === file.id ? "Preparing…" : "Download"}
+                </button>
+              </li>)}
+            </ul>}
+            {downloadError && <p className="form-alert form-alert--error" role="alert">{downloadError}</p>}
+          </section>}
           <button className={`button button--outline button--wide ${saved ? "is-saved" : ""}`} type="button" onClick={() => void toggle(product.id)} aria-pressed={saved}>
             <Heart size={17} fill={saved ? "currentColor" : "none"} />{saved ? "Saved to wishlist" : "Add to wishlist"}
           </button>

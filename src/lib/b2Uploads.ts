@@ -19,6 +19,7 @@ export type B2UploadSession = {
   last_modified_ms: number;
   expires_at: string;
   completed_at?: string | null;
+  supported_systems: string[];
 };
 
 export type B2UploadStatus = {
@@ -45,6 +46,7 @@ type CreateReply = {
   completedObject?: boolean;
   alreadyUploaded?: boolean;
   file?: { id: string };
+  supportedSystems?: string[];
 };
 
 async function b2Request<T>(payload: Record<string, unknown>): Promise<T> {
@@ -91,7 +93,8 @@ export async function deleteB2File(fileId: string) {
 export async function resumeOrStartB2Upload(input: {
   file: File;
   submissionId: string;
-  onSession: (session: { id: string; partSize: number; uploadedParts: number[] }) => void;
+  supportedSystems: string[];
+  onSession: (session: { id: string; partSize: number; uploadedParts: number[]; supportedSystems: string[] }) => void;
   onProgress: (percent: number) => void;
 }) {
   const created = await b2Request<CreateReply>({
@@ -100,13 +103,15 @@ export async function resumeOrStartB2Upload(input: {
     filename: input.file.name,
     size: input.file.size,
     lastModifiedMs: input.file.lastModified,
+    supportedSystems: input.supportedSystems,
   });
   if (created.alreadyUploaded && created.file?.id) {
     input.onProgress(100);
     return { sessionId: "", fileId: created.file.id };
   }
   if (!created.sessionId) throw new B2UploadError("The upload session could not be resumed.");
-  input.onSession({ id: created.sessionId, partSize: created.partSize, uploadedParts: created.uploadedParts });
+  const supportedSystems = created.supportedSystems?.length ? created.supportedSystems : input.supportedSystems;
+  input.onSession({ id: created.sessionId, partSize: created.partSize, uploadedParts: created.uploadedParts, supportedSystems });
 
   const totalParts = created.totalParts;
   const completed = new Set(created.completedObject
@@ -145,6 +150,7 @@ export async function resumeOrStartB2Upload(input: {
             filename: input.file.name,
             size: input.file.size,
             lastModifiedMs: input.file.lastModified,
+            supportedSystems,
           });
           if (status.uploadedParts.includes(partNumber)) {
             completed.add(partNumber);

@@ -18,9 +18,16 @@ Deno.serve(async (request) => {
     if (!path.startsWith(`${context.user.id}/${submissionId}/`) || path.length > 500) return json({ error: "The storage path does not belong to this account and submission." }, 403);
 
     const { data: submission, error: submissionError } = await context.admin.from("product_submissions")
-      .select("id,owner_id,status,unscanned_upload_confirmed_at").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
+      .select("id,owner_id,status,operating_systems,unscanned_upload_confirmed_at").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
     if (submissionError || !submission || !["draft", "uploading", "rejected"].includes(submission.status)) return json({ error: "This submission cannot accept files." }, 403);
     if (!submission.unscanned_upload_confirmed_at) return json({ error: "Confirm the unscanned-file disclosure before uploading." }, 400);
+    const requestedSystems = body.supportedSystems === undefined ? (submission.operating_systems ?? []) : body.supportedSystems;
+    const supportedSystems = Array.isArray(requestedSystems) ? [...new Set(requestedSystems)] : [];
+    const allowedSystems = ["Windows", "macOS", "Linux"];
+    if (fileKind === "distribution" && (!supportedSystems.length || supportedSystems.some((system) =>
+      typeof system !== "string" || !allowedSystems.includes(system)))) {
+      return json({ error: "Choose at least one declared operating system for this file." }, 400);
+    }
     const { data: existingFiles, error: totalError } = await context.admin.from("submission_files")
       .select("byte_size,file_kind,storage_provider").eq("submission_id", submissionId);
     if (totalError) return json({ error: totalError.message }, 400);
@@ -53,7 +60,8 @@ Deno.serve(async (request) => {
       sha256: verified.sha256,
       safety_status: "unverified",
       malware_scan_status: "not_configured",
-    }).select("id,original_filename,byte_size,content_type,sha256,safety_status,malware_scan_status").single();
+      supported_systems: fileKind === "distribution" ? supportedSystems : [],
+    }).select("id,original_filename,byte_size,content_type,sha256,safety_status,malware_scan_status,supported_systems").single();
     if (insertError) {
       await context.admin.storage.from("submission-quarantine").remove([path]);
       return json({ error: insertError.message }, 409);
