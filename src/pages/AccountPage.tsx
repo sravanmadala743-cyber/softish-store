@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, CheckCircle2, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, CheckCircle2, LogOut, Settings2, ShieldCheck, UserRound } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { supabase } from "../lib/supabase";
@@ -38,6 +38,7 @@ export function AccountPage() {
         <span className={`verification-pill ${user?.email_confirmed_at ? "is-verified" : ""}`}>{user?.email_confirmed_at ? <><CheckCircle2 size={14} /> Email verified</> : "Email verification pending"}</span>
       </section>
       <div className="account-links">
+        <Link to="/settings"><span><strong>Store settings</strong><small>Adjust motion and catalogue spacing.</small></span><Settings2 size={17} /></Link>
         <Link to="/publisher"><span><strong>Publisher dashboard</strong><small>View and manage your submissions.</small></span><ArrowRight size={17} /></Link>
         <Link to="/publish"><span><strong>Publish your software</strong><small>Send a product and files for automated checks.</small></span><ArrowRight size={17} /></Link>
         {admin && <Link to="/admin"><span><strong>Moderation queue</strong><small>Administrator tools are assigned to your account.</small></span><ShieldCheck size={17} /> </Link>}

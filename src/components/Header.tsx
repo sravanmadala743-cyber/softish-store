@@ -1,4 +1,4 @@
-import { ChevronDown, Heart, LayoutDashboard, LogOut, Menu, Search, UploadCloud, UserRound, X, ReceiptText, CreditCard } from "lucide-react";
+import { ChevronDown, Heart, LayoutDashboard, LogOut, Menu, Search, Settings2, UploadCloud, UserRound, X, ReceiptText, CreditCard } from "lucide-react";
 import { useState, type FormEvent, type MouseEvent } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { gameGenres, softwareCategories } from "../data/products";
@@ -88,6 +88,7 @@ export function Header() {
             <summary aria-label="Account menu"><UserRound size={18} /><span>Account</span><ChevronDown size={13} aria-hidden="true" /></summary>
             <div className="account-menu-panel">
               <Link to="/account"><UserRound size={16} />Your account</Link>
+              <Link to="/settings"><Settings2 size={16} />Settings</Link>
               <Link to="/purchases"><ReceiptText size={16} />Purchases</Link>
               <Link to="/publisher"><LayoutDashboard size={16} />Publisher dashboard</Link>
               <Link to="/publisher/payments"><CreditCard size={16} />Payments and sales</Link>
@@ -113,6 +114,7 @@ export function Header() {
         <NavLink to="/software" onClick={() => setMobileOpen(false)}>Software</NavLink>
         <Link to="/games?genre=Indie" onClick={() => setMobileOpen(false)}>Indie</Link>
         <CategoryMenu />
+        <Link to="/settings" onClick={() => setMobileOpen(false)}><Settings2 size={16} />Settings</Link>
         <Link className="mobile-publish-link" to="/publish" onClick={() => setMobileOpen(false)}><UploadCloud size={17} />Publish your software</Link>
         {signOutError && <p className="header-error" role="alert">{signOutError}</p>}
       </nav>}

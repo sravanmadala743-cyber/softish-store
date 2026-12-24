@@ -7,9 +7,11 @@ import { AuthProvider } from "./state/AuthProvider";
 import { useAuth } from "./state/authContext";
 import { ProductProvider } from "./state/ProductProvider";
 import { WishlistProvider } from "./state/WishlistProvider";
+import { StorePreferencesProvider } from "./state/StorePreferencesProvider";
 import { getAppBasename } from "./lib/navigation";
 
 const AccountPage = lazy(() => import("./pages/AccountPage").then((module) => ({ default: module.AccountPage })));
+const SettingsPage = lazy(() => import("./pages/SettingsPage").then((module) => ({ default: module.SettingsPage })));
 const AuthCallbackPage = lazy(() => import("./pages/AuthPage").then((module) => ({ default: module.AuthCallbackPage })));
 const AuthPage = lazy(() => import("./pages/AuthPage").then((module) => ({ default: module.AuthPage })));
 const PasswordUpdatePage = lazy(() => import("./pages/AuthPage").then((module) => ({ default: module.PasswordUpdatePage })));
@@ -49,7 +51,8 @@ function AuthEntry() {
 }
 
 function StorefrontLayout() {
-  return <WishlistProvider><ProductProvider><div className="site-shell"><a className="skip-link" href="#main-content">Skip to content</a><ScrollToTop /><Header /><div id="main-content"><Outlet /><RouteAdPlacement /></div><Footer /></div></ProductProvider></WishlistProvider>;
+  const location = useLocation();
+  return <WishlistProvider><ProductProvider><div className="site-shell"><a className="skip-link" href="#main-content">Skip to content</a><ScrollToTop /><Header /><div id="main-content"><div className="route-transition" key={location.pathname}><Outlet /></div><RouteAdPlacement /></div><Footer /></div></ProductProvider></WishlistProvider>;
 }
 
 function AppRoutes() {
@@ -86,11 +89,12 @@ function AppRoutes() {
       <Route path="/admin/advertising" element={<AdminAdsensePage />} />
       <Route path="/admin/payments" element={<AdminPaymentsPage />} />
       <Route path="/account" element={<AccountPage />} />
+      <Route path="/settings" element={<SettingsPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Route></Route>
   </Routes></Suspense>;
 }
 
 export default function App() {
-  return <BrowserRouter basename={getAppBasename()}><AuthProvider><AppRoutes /></AuthProvider></BrowserRouter>;
+  return <BrowserRouter basename={getAppBasename()}><StorePreferencesProvider><AuthProvider><AppRoutes /></AuthProvider></StorePreferencesProvider></BrowserRouter>;
 }

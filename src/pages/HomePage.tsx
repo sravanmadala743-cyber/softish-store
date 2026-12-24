@@ -6,6 +6,8 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ProductGrid } from "../components/ProductGrid";
+import { ProductGridSkeleton } from "../components/ProductGridSkeleton";
+import { ScrollReveal } from "../components/ScrollReveal";
 import { SoftyPortrait } from "../components/SoftyPortrait";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useProducts } from "../state/productContext";
@@ -129,32 +131,32 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="store-shelf page-frame" aria-labelledby="recent-heading">
+      <ScrollReveal><section className="store-shelf page-frame" aria-labelledby="recent-heading">
         <div className="section-heading">
           <div><span className="eyebrow">From the catalogue</span><h2 id="recent-heading">Recently added</h2></div>
           <Link className="text-link" to="/discover">Browse all listings <ArrowRight size={16} /></Link>
         </div>
-        {error ? <div className="catalog-error" role="alert"><strong>The catalogue is temporarily unavailable.</strong><p>{error}</p></div> : loading ? <div className="loading-state" role="status"><span className="loading-indicator" />Loading approved listings…</div> : recent.length ? <ProductGrid items={recent} variant="mixed" /> : (
+        {error ? <div className="catalog-error" role="alert"><strong>The catalogue is temporarily unavailable.</strong><p>{error}</p></div> : loading ? <ProductGridSkeleton /> : recent.length ? <ProductGrid items={recent} variant="mixed" /> : (
           <div className="catalog-welcome">
             <div className="catalog-welcome__mark"><Sparkles size={25} strokeWidth={1.5} aria-hidden="true" /></div>
             <div><span className="eyebrow">The first shelf is being prepared</span><h3>We’re welcoming our first publishers.</h3><p>There are no listings yet. Submit a real game or application; it appears after its files and product details pass automated checks.</p></div>
             <Link className="button button--primary" to="/publish">Publish a product <ArrowRight size={16} /></Link>
           </div>
         )}
-      </section>
+      </section></ScrollReveal>
 
-      <section className="softy-welcome-strip page-frame" aria-label="A welcome from Softy">
+      <ScrollReveal><section className="softy-welcome-strip page-frame" aria-label="A welcome from Softy">
         <SoftyPortrait className="softy-welcome-strip__image" alt="Softy, the Softish mascot, hugging a pink heart" />
         <div><span className="eyebrow">A little hello from Softy</span><h2>There’s a heart behind the store.</h2><p>Our curious little mascot is always nearby. Search “Softy” to discover the story of how he found his home.</p></div>
-      </section>
+      </section></ScrollReveal>
 
-      <CategoryShelf title="Find a game for your kind of play." intro="Browse by genre, from quick sessions to worlds that stay with you." to="/games" categories={gameCategories} tone="games" />
-      <CategoryShelf title="Tools for the things you make." intro="Explore software for creative work, development and everyday tasks." to="/software" categories={softwareCategories} tone="software" />
+      <ScrollReveal><CategoryShelf title="Find a game for your kind of play." intro="Browse by genre, from quick sessions to worlds that stay with you." to="/games" categories={gameCategories} tone="games" /></ScrollReveal>
+      <ScrollReveal><CategoryShelf title="Tools for the things you make." intro="Explore software for creative work, development and everyday tasks." to="/software" categories={softwareCategories} tone="software" /></ScrollReveal>
 
-      <section className="indie-banner page-frame">
+      <ScrollReveal><section className="indie-banner page-frame">
         <div className="indie-banner__copy"><span className="eyebrow eyebrow--light">For independent creators</span><h2>Independent work<br /><span>deserves a place.</span></h2><p>Softish welcomes game makers and software publishers. Submissions stay private while automated checks run.</p></div>
         {indie.length ? <div className="indie-banner__list"><span>Indie games on Softish</span><ProductGrid items={indie} variant="games" /></div> : <div className="indie-banner__action"><span>Build something worth sharing?</span><Link className="button button--light" to="/publish">Publish your software <ArrowRight size={16} /></Link></div>}
-      </section>
+      </section></ScrollReveal>
     </main>
   );
 }
