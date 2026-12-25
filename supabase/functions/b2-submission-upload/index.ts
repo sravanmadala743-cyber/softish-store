@@ -15,6 +15,7 @@ import {
   validateB2Object,
 } from "../_shared/b2.ts";
 import { calculateB2PartSize, isOwnedB2ObjectKey } from "../_shared/b2-object-validation.mjs";
+import { assertClamAvAvailable } from "../_shared/clamav.ts";
 
 type UploadSession = {
   id: string;
@@ -34,12 +35,12 @@ type UploadSession = {
 
 const ALLOWED_SYSTEMS = ["Windows", "macOS", "Linux"] as const;
 
-async function acceptsUploadForSubmission(admin: SupabaseClient, submissionId: string, ownerId: string, fileKind: "distribution" | "patch") {
+async function acceptsUploadForSubmission(admin: SupabaseClient, submissionId: string, ownerId: string) {
   const { data: submission, error } = await admin.from("product_submissions")
-    .select("id,status,unscanned_upload_confirmed_at").eq("id", submissionId).eq("owner_id", ownerId).maybeSingle();
+    .select("id,status,private_scan_consent_at").eq("id", submissionId).eq("owner_id", ownerId).maybeSingle();
   if (error || !submission) return false;
   if (["draft", "uploading", "rejected"].includes(submission.status)) {
-    return fileKind === "distribution" && Boolean(submission.unscanned_upload_confirmed_at);
+    return Boolean(submission.private_scan_consent_at);
   }
   if (submission.status !== "approved") return false;
   const { data: product } = await admin.from("products").select("id")
@@ -164,6 +165,7 @@ Deno.serve(async (request) => {
     }
 
     if (action === "create") {
+      await assertClamAvAvailable();
       const submissionId = String(body.submissionId ?? "");
       const filename = String(body.filename ?? "");
       if (body.fileKind !== undefined && body.fileKind !== "distribution" && body.fileKind !== "patch") return errorResponse("Choose a supported upload type.");
@@ -176,8 +178,8 @@ Deno.serve(async (request) => {
       }
       if (!Number.isSafeInteger(lastModifiedMs) || lastModifiedMs < 0) return errorResponse("The file selection could not be verified.");
       const { data: submission, error: submissionError } = await context.admin.from("product_submissions")
-        .select("id,owner_id,status,operating_systems,unscanned_upload_confirmed_at").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
-      if (submissionError || !submission || !(await acceptsUploadForSubmission(context.admin, submissionId, context.user.id, fileKind))) {
+        .select("id,owner_id,status,operating_systems,private_scan_consent_at").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
+      if (submissionError || !submission || !(await acceptsUploadForSubmission(context.admin, submissionId, context.user.id))) {
         return errorResponse("This product cannot accept this release upload.", 403);
       }
       if (fileKind === "patch" && !/\.(pwr|sig)$/i.test(filename)) return errorResponse("Butler patch uploads must be a .pwr patch or its .sig signature file.");
@@ -209,7 +211,7 @@ Deno.serve(async (request) => {
           const { error: platformError } = await context.admin.from("b2_upload_sessions").update({ supported_systems: supportedSystems })
             .eq("id", session.id).eq("owner_id", context.user.id);
           if (platformError) return errorResponse("The file's platform information could not be saved.", 503);
-          session.supported_systems = supportedSystems;
+            session.supported_systems = supportedSystems ?? [];
         }
         const totalParts = Math.ceil(expectedSize / session.part_size);
         if (session.completed_at) return json({ sessionId: session.id, partSize: session.part_size, totalParts, uploadedParts: [], completedObject: true, resumed: true, supportedSystems: session.supported_systems ?? [] });
@@ -257,7 +259,7 @@ Deno.serve(async (request) => {
     if (action === "sign-parts") {
       const session = await loadOwnedSession(context.admin, body.sessionId, context.user.id);
       if (!session || session.expires_at <= new Date().toISOString() || session.completed_at) return errorResponse("The upload session is unavailable or expired.", 404);
-      if (!(await acceptsUploadForSubmission(context.admin, session.submission_id, context.user.id, session.file_kind))) return errorResponse("This submission no longer accepts uploads.", 403);
+      if (!(await acceptsUploadForSubmission(context.admin, session.submission_id, context.user.id))) return errorResponse("This submission no longer accepts uploads.", 403);
       const partNumbers = Array.isArray(body.partNumbers) ? body.partNumbers.map(Number) : [];
       const totalParts = Math.ceil(Number(session.expected_size) / Number(session.part_size));
       if (!partNumbers.length || partNumbers.length > 20 || partNumbers.some((part) => !Number.isInteger(part) || part < 1 || part > totalParts)) {
@@ -272,7 +274,7 @@ Deno.serve(async (request) => {
     if (action === "complete") {
       const session = await loadOwnedSession(context.admin, body.sessionId, context.user.id);
       if (!session || session.expires_at <= new Date().toISOString()) return errorResponse("The upload session is unavailable or expired.", 404);
-      if (!(await acceptsUploadForSubmission(context.admin, session.submission_id, context.user.id, session.file_kind))) return errorResponse("This submission cannot accept files.", 403);
+      if (!(await acceptsUploadForSubmission(context.admin, session.submission_id, context.user.id))) return errorResponse("This submission cannot accept files.", 403);
       const { data: existingFile, error: existingFileError } = await context.admin.from("submission_files").select("id,original_filename,byte_size,content_type,sha256,safety_status,malware_scan_status,supported_systems")
         .eq("storage_provider", "b2").eq("storage_path", session.object_key)
         .eq("owner_id", context.user.id).eq("submission_id", session.submission_id).maybeSingle();
@@ -331,8 +333,8 @@ Deno.serve(async (request) => {
         byte_size: verified.byteSize,
         content_type: verified.contentType,
         sha256: null,
-        safety_status: "unverified",
-        malware_scan_status: "not_configured",
+        safety_status: "quarantined",
+        malware_scan_status: "pending",
         supported_systems: session.file_kind === "distribution" ? session.supported_systems ?? [] : [],
       }).select("id,original_filename,byte_size,content_type,sha256,safety_status,malware_scan_status,supported_systems").single();
       if (insertError) return errorResponse("The upload is verified but could not be attached to the submission. Retry completion.", 409);
@@ -343,7 +345,7 @@ Deno.serve(async (request) => {
     if (action === "abort") {
       const session = await loadOwnedSession(context.admin, body.sessionId, context.user.id);
       if (!session) return json({ ok: true });
-      if (!(await acceptsUploadForSubmission(context.admin, session.submission_id, context.user.id, session.file_kind))) return errorResponse("This upload can no longer be discarded.", 403);
+      if (!(await acceptsUploadForSubmission(context.admin, session.submission_id, context.user.id))) return errorResponse("This upload can no longer be discarded.", 403);
       const { data: file } = await context.admin.from("submission_files").select("id,owner_id,submission_id")
         .eq("storage_provider", "b2").eq("storage_path", session.object_key).maybeSingle();
       if (file) {

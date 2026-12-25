@@ -182,8 +182,8 @@ export function ProductPage() {
           <button className={`button button--outline button--wide ${saved ? "is-saved" : ""}`} type="button" onClick={() => void toggle(product.id)} aria-pressed={saved}>
             <Heart size={17} fill={saved ? "currentColor" : "none"} />{saved ? "Saved to wishlist" : "Add to wishlist"}
           </button>
-          {wishlistError && <p className="form-alert form-alert--error" role="alert">We couldn’t update your wishlist: {wishlistError}</p>}
-          <div className="distribution-note"><span className="distribution-mark"><ExternalLink size={18} /></span><div><strong>{product.distributionType === "external-checkout" ? "Checkout and download on Gumroad" : product.distributionType === "softish-hosted" ? "Private download from Softish" : "Listing only"}</strong><p>{product.distributionType === "external-checkout" ? "The publisher’s Gumroad page takes payment, sends the receipt and provides the paid download. Softish doesn’t import that purchase into your account." : product.distributionType === "softish-hosted" ? "The files are kept private. After access is checked, Softish gives you a short-lived download link. File checks don’t include a malware scan, so only install software from publishers you trust." : "This page has product information, but no download is available through Softish."}</p></div></div>
+          {wishlistError && <p className="form-alert form-alert--error" role="alert">Wishlist could not be updated: {wishlistError}</p>}
+          <div className="distribution-note"><span className="distribution-mark"><ExternalLink size={18} /></span><div><strong>{product.distributionType === "external-checkout" ? "Publisher checkout and delivery" : product.distributionType === "softish-hosted" ? "Private Softish distribution" : "Store listing only"}</strong><p>{product.distributionType === "external-checkout" ? "The publisher’s Gumroad page handles payment, receipts and paid download delivery. Softish does not synchronize purchase history." : product.distributionType === "softish-hosted" ? "Product files stay private. A short-lived link is created only after authorized access. New distribution uploads are screened for known threats before publication; a clean scan is not a guarantee of safety, and older listings may predate this check. Only install software from publishers you trust." : "Softish does not host or offer customer downloads for this listing."}</p></div></div>
           <dl className="product-facts">
             <div><dt>Publisher</dt><dd>{product.developer}</dd></div>
             <div><dt>Category</dt><dd>{category}</dd></div>
@@ -194,7 +194,7 @@ export function ProductPage() {
             <div><dt>Added</dt><dd><time dateTime={product.dateAdded}>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(product.dateAdded))}</time></dd></div>
           </dl>
           {product.officialWebsite && <a className="official-site-link" href={product.officialWebsite} target="_blank" rel="noreferrer">Visit publisher website <ArrowUpRight size={16} /></a>}
-          <p className="detail-caveat">Publishers provide the product details and remain responsible for their files and distribution rights. Softish checks file formats, but doesn’t scan uploads for malware.</p>
+          <p className="detail-caveat">Publishers remain responsible for their products and distribution rights. ClamAV screening checks for known threats but cannot certify that software is safe.</p>
         </aside>
       </div>
     </main>

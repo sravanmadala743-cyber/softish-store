@@ -1,0 +1,74 @@
+name: Screen private software uploads
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: softish-private-file-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      SUPABASE_SCAN_NEXT_URL: https://nxkbvlifcveobynwviin.supabase.co/functions/v1/scan-next-submission-file
+      SCAN_WORKER_SECRET: ${{ secrets.SCAN_WORKER_SECRET }}
+    steps:
+      - name: Check out scanner code
+        uses: actions/checkout@v4
+
+      - name: Check whether a private file is waiting
+        id: queue
+        run: python scanner/github_worker.py peek
+
+      - name: Build the ephemeral ClamAV scanner
+        if: steps.queue.outputs.has_work == 'true'
+        run: docker build --pull --tag softish-private-clamav:runner scanner
+
+      - name: Start the scanner for this job only
+        if: steps.queue.outputs.has_work == 'true'
+        env:
+          SCAN_TICKET_SECRET: ${{ secrets.SCAN_TICKET_SECRET }}
+          SCAN_CALLBACK_SECRET: ${{ secrets.SCAN_CALLBACK_SECRET }}
+        run: |
+          set +x
+          docker run --detach --name softish-private-clamav \
+            --publish 127.0.0.1:8080:8080 \
+            --env SCAN_TICKET_SECRET \
+            --env SCAN_CALLBACK_SECRET \
+            --env SUPABASE_SCAN_RESULT_URL=https://nxkbvlifcveobynwviin.supabase.co/functions/v1/scan-submission-file-result \
+            --env STORAGE_HOST_ALLOWLIST=s3.us-east-005.backblazeb2.com,nxkbvlifcveobynwviin.supabase.co \
+            softish-private-clamav:runner
+
+      - name: Wait for fresh ClamAV signatures
+        if: steps.queue.outputs.has_work == 'true'
+        run: |
+          for attempt in $(seq 1 180); do
+            if curl --silent --fail http://127.0.0.1:8080/readyz >/dev/null; then
+              echo "ClamAV is ready for one private scan."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "ClamAV did not become ready. The file remains quarantined."
+          exit 1
+
+      - name: Scan one private upload
+        if: steps.queue.outputs.has_work == 'true'
+        run: python scanner/github_worker.py scan
+
+      - name: Mark an interrupted scan for retry
+        if: failure() && steps.queue.outputs.has_work == 'true'
+        run: python scanner/github_worker.py fail
+
+      - name: Stop the ephemeral scanner and clear ticket data
+        if: always() && steps.queue.outputs.has_work == 'true'
+        run: |
+          docker rm --force softish-private-clamav >/dev/null 2>&1 || true
+          rm -f "$RUNNER_TEMP/softish-private-scan-ticket.json"

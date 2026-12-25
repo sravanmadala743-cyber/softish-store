@@ -1,11 +1,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { clientsFor, isResponse, json } from "../_shared/http.ts";
 import { safeOriginalFilename, validateUploadedImage, validateUploadedFile } from "../_shared/file-validation.ts";
+import { assertClamAvAvailable } from "../_shared/clamav.ts";
 
 Deno.serve(async (request) => {
   const context = await clientsFor(request);
   if (isResponse(context)) return context;
   try {
+    await assertClamAvAvailable();
     const body = await request.json();
     const submissionId = String(body.submissionId ?? "");
     const path = String(body.storagePath ?? "");
@@ -18,9 +20,9 @@ Deno.serve(async (request) => {
     if (!path.startsWith(`${context.user.id}/${submissionId}/`) || path.length > 500) return json({ error: "The storage path does not belong to this account and submission." }, 403);
 
     const { data: submission, error: submissionError } = await context.admin.from("product_submissions")
-      .select("id,owner_id,status,operating_systems,unscanned_upload_confirmed_at").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
+      .select("id,owner_id,status,operating_systems,private_scan_consent_at").eq("id", submissionId).eq("owner_id", context.user.id).maybeSingle();
     if (submissionError || !submission || !["draft", "uploading", "rejected"].includes(submission.status)) return json({ error: "This submission cannot accept files." }, 403);
-    if (!submission.unscanned_upload_confirmed_at) return json({ error: "Confirm the unscanned-file disclosure before uploading." }, 400);
+    if (!submission.private_scan_consent_at) return json({ error: "Accept the private malware-screening terms before uploading." }, 400);
     const requestedSystems = body.supportedSystems === undefined ? (submission.operating_systems ?? []) : body.supportedSystems;
     const supportedSystems = Array.isArray(requestedSystems) ? [...new Set(requestedSystems)] : [];
     const allowedSystems = ["Windows", "macOS", "Linux"];
@@ -58,8 +60,8 @@ Deno.serve(async (request) => {
       byte_size: verified.byteSize,
       content_type: verified.contentType,
       sha256: verified.sha256,
-      safety_status: "unverified",
-      malware_scan_status: "not_configured",
+      safety_status: fileKind === "distribution" ? "quarantined" : "unverified",
+      malware_scan_status: fileKind === "distribution" ? "pending" : "not_configured",
       supported_systems: fileKind === "distribution" ? supportedSystems : [],
     }).select("id,original_filename,byte_size,content_type,sha256,safety_status,malware_scan_status,supported_systems").single();
     if (insertError) {

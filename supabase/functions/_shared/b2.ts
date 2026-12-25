@@ -111,7 +111,7 @@ export async function signB2Parts(client: S3Client, config: B2Configuration, obj
 
 export async function listAllB2Parts(client: S3Client, config: B2Configuration, objectKey: string, uploadId: string) {
   const parts: Array<{ PartNumber: number; ETag: string; Size: number }> = [];
-  let marker: number | undefined;
+  let marker: string | undefined;
   do {
     const page = await client.send(new ListPartsCommand({
       Bucket: config.bucket, Key: objectKey, UploadId: uploadId, PartNumberMarker: marker, MaxParts: 1000,
@@ -186,13 +186,13 @@ export async function validateB2Object(client: S3Client, config: B2Configuration
   return { byteSize, contentType: validated.contentType, etag: validated.etag };
 }
 
-export async function signB2Download(client: S3Client, config: B2Configuration, objectKey: string, filename: string) {
+export async function signB2Download(client: S3Client, config: B2Configuration, objectKey: string, filename: string, expiresIn = 60) {
   return await getSignedUrl(client, new GetObjectCommand({
     Bucket: config.bucket,
     Key: objectKey,
     ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
     ResponseCacheControl: "private, no-store",
-  }), { expiresIn: 60 });
+  }), { expiresIn });
 }
 
 export function isMissingUpload(error: unknown) {
