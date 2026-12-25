@@ -51,10 +51,10 @@ export function PublisherPaymentsPage() {
 
   return <main className="dashboard-page page-frame publisher-payments-page">
     <Link className="back-link" to="/publisher"><ArrowLeft size={16} />Publisher dashboard</Link>
-    <div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Publisher dashboard</span><h1>Payment setup</h1><p>For paid listings, add a link to your Gumroad product page. Gumroad takes payment, sends the receipt and delivers the download.</p></div><span className="payment-connection-state"><i data-state="pending" />Gumroad checkout</span></div>
+    <div className="dashboard-heading"><div><span className="eyebrow eyebrow--rule">Publisher dashboard</span><h1>Payment setup</h1><p>Paid listings link to your own Gumroad product page. Gumroad takes payment, sends the receipt and delivers the download.</p></div><span className="payment-connection-state"><i data-state="pending" />Gumroad checkout</span></div>
     <section className="publisher-payment-panel">
       <div className="publisher-payment-panel__heading"><CreditCard size={20} /><div><span className="eyebrow">Your own Gumroad page</span><h2>Gumroad handles the sale</h2></div></div>
-      <p>Create and manage your product in your Gumroad account. When someone chooses your paid listing on Softish, they’ll go to your Gumroad checkout. Gumroad handles payment, the receipt and the download. Softish can’t see or verify the sale, add it to the buyer’s Softish account or import it into your sales here.</p>
+      <p>Create and manage your product in your Gumroad account. When someone chooses your paid listing on Softish, they’ll go to your Gumroad checkout. Gumroad handles payment, the receipt and the download. Softish does not receive the payment, verify the Gumroad transaction, add it to the buyer’s Softish account or import it into your sales here.</p>
       <dl className="payment-setup-status">
         <div><dt>Softish payment account</dt><dd>Not used</dd></div>
         <div><dt>Where checkout happens</dt><dd>Your Gumroad product page</dd></div>
@@ -63,7 +63,7 @@ export function PublisherPaymentsPage() {
         <div><dt>Softish marketplace commission</dt><dd>₹0</dd></div>
         <div><dt>Gumroad fees and payouts</dt><dd>Set by Gumroad and managed by you</dd></div>
       </dl>
-      <p className="form-alert" role="note">Upload the exact customer release to your Gumroad product as well as the private Softish distribution upload. Softish checks the uploaded copy's format and integrity metadata, but does not inspect the copy Gumroad later serves. Gumroad determines your eligibility, buyer methods, fees, refunds, verification and payouts. Check India payout availability before relying on Gumroad.</p>
+      <p className="form-alert" role="note">Upload the exact customer release to your Gumroad product as well as the private Softish distribution upload. New Softish distribution uploads are screened privately with ClamAV; this does not inspect the separate copy Gumroad serves and is not a safety guarantee. Gumroad determines your eligibility, buyer methods, fees, refunds, verification and payouts. Check India payout availability before relying on Gumroad.</p>
       <Link className="button button--primary" to="/publisher/payments/gumroad-guide">Read the Gumroad seller guide <ArrowRight size={16} /></Link>
       <p className="payment-contact-links">Questions about a listing’s payment link? <a href="mailto:payments@softish.store">payments@softish.store</a> · Refund enquiries: <a href="mailto:refunds@softish.store">refunds@softish.store</a></p>
     </section>

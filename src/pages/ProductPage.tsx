@@ -154,9 +154,9 @@ export function ProductPage() {
         <aside className="product-detail-side" aria-label="Product information">
           <div className="detail-price"><span>{priceLabel(product)}</span><small>{gumroadCheckoutUrl ? "You’ll finish checkout and get the file on the publisher’s Gumroad page." : product.price.kind === "free" ? "Downloads use a private link that expires after a short time." : product.price.kind === "paid" ? "The publisher hasn’t added a working checkout link yet." : "There’s no checkout or download attached to this listing."}</small></div>
           {product.price.kind === "paid" && gumroadCheckoutUrl && <>
-            <a className="button button--primary button--wide" href={gumroadCheckoutUrl} target="_blank" rel="noopener noreferrer">Buy on Gumroad <ArrowUpRight size={16} /></a>
+            <a className="button button--primary button--wide" href={gumroadCheckoutUrl} target="_blank" rel="noopener noreferrer">Continue to Gumroad <ArrowUpRight size={16} /></a>
             <GumroadAttribution />
-            <p className="payment-legal-note">You’ll pay and get your download on Gumroad. Softish can’t see or verify the sale, or add it to your Softish purchases. Gumroad shows the current price and payment options.</p>
+            <p className="payment-legal-note">You’ll pay and get your download on Gumroad. Softish does not receive payment data, verify the transaction, create a purchase entitlement or add the sale to your Softish purchases. Gumroad shows the current price and payment options.</p>
           </>}
           {product.price.kind === "paid" && !gumroadCheckoutUrl && <p className="form-alert form-alert--error" role="status">This listing doesn’t have a working Gumroad checkout link. Contact the publisher.</p>}
           {product.price.kind === "free" && product.distributionType === "softish-hosted" && <section className="product-downloads" aria-labelledby="product-downloads-title">
