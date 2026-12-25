@@ -27,9 +27,30 @@ The runner has finite time, memory, disk and network capacity. The upload size l
 Create three separate random values, each at least 32 random bytes. In PowerShell, generate them locally without pasting them into chat:
 
 ```powershell
-$scanTicketSecretValue = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
-$scanCallbackSecretValue = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
-$scanWorkerSecretValue = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
+# Compatible with Windows PowerShell 5.1 and PowerShell 7.
+$scanRng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+
+$scanBytes = New-Object byte[] 32
+$scanRng.GetBytes($scanBytes)
+$scanTicketSecretValue = ([BitConverter]::ToString($scanBytes)).Replace('-', '').ToLowerInvariant()
+
+$scanBytes = New-Object byte[] 32
+$scanRng.GetBytes($scanBytes)
+$scanCallbackSecretValue = ([BitConverter]::ToString($scanBytes)).Replace('-', '').ToLowerInvariant()
+
+$scanBytes = New-Object byte[] 32
+$scanRng.GetBytes($scanBytes)
+$scanWorkerSecretValue = ([BitConverter]::ToString($scanBytes)).Replace('-', '').ToLowerInvariant()
+
+$scanRng.Dispose()
+```
+
+If you open a new PowerShell window, generate the values there again; variables from another window are not available. To display them locally for pasting, run:
+
+```powershell
+"SCAN_TICKET_SECRET=$scanTicketSecretValue"
+"SCAN_CALLBACK_SECRET=$scanCallbackSecretValue"
+"SCAN_WORKER_SECRET=$scanWorkerSecretValue"
 ```
 
 Add the same values in both places:
@@ -58,7 +79,7 @@ The `SCAN_TICKET_SECRET` and `SCAN_CALLBACK_SECRET` values must each be unique a
 
 ## Supabase migration and function deployment
 
-Review the production migration history before applying the migration. Do not reset the database or blindly run `supabase db push`. Apply `supabase/migrations/20261225101500_private_clamav_upload_scanning.sql` through the project's reviewed migration workflow. It preserves existing files and purchase records. It adds scan result safeguards and a private queue for pending publisher releases.
+The production migration history has older local/remote version mismatches. The new migration was applied in a reviewed transaction and recorded as applied; do not reset the database or blindly run `supabase db push`. It preserves existing files and purchase records, adds scan result safeguards, and adds a private queue for pending publisher releases. Reconcile the older history separately before a future bulk migration push.
 
 With the Supabase CLI linked to the correct project, deploy:
 
@@ -87,4 +108,4 @@ The two worker endpoints have JWT verification disabled at the gateway because t
 7. Confirm a signed clean callback auto-publishes an eligible new listing or release. Confirm an unauthorized worker call, invalid signature, changed file size/hash and unauthorized download fail.
 8. Check the workflow's logs. They should contain only generic queue and scan outcomes, never filenames, signed URLs, tickets, or secret values.
 
-Until the workflow is committed on the default branch, the paired GitHub and Supabase secrets are configured, the migration is applied, and the Edge Functions are deployed, production scanning is not active. This repository change alone is not evidence of a live scan.
+The workflow, migration and Edge Functions are deployed. The next verification is a real harmless publisher upload followed by a successful workflow run and authorized status check. No upload-to-verdict scan has been demonstrated yet. Do not call scanning tested until that run succeeds.

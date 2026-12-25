@@ -2,7 +2,7 @@
 
 Softish Store is an authenticated React and TypeScript marketplace for PC games and software. The storefront starts with a clean catalogue: only active products approved in Supabase are visible. Publisher submissions remain private until server-side file and product validation completes.
 
-The client uses Vite, React Router, Supabase Auth, PostgreSQL Row Level Security, private Supabase Storage for artwork/legacy installers, and (after owner configuration and deployment) private Backblaze B2 multipart storage for new distribution binaries. There are no seeded/sample product records, public download URLs or fictional partner claims.
+The client uses Vite, React Router, Supabase Auth, PostgreSQL Row Level Security, private Supabase Storage for artwork/legacy installers, and private Backblaze B2 multipart storage for new distribution binaries. There are no seeded/sample product records, public download URLs or fictional partner claims.
 
 ## Run locally
 
@@ -56,7 +56,7 @@ New B2 binaries remain private and are validated server-side using file signatur
 
 ## Live services and remaining setup
 
-Supabase authentication and the database remain the account and metadata services. B2 binaries, Gumroad external checkout and the static frontend remain separate. The ClamAV integration is fail-closed and uses free GitHub-hosted Actions runners for queued scans. It is not live until the paired GitHub/Supabase secrets, database migration and Edge Functions are configured and deployed. See [SCANNING_SETUP.md](./SCANNING_SETUP.md). No clean result is represented as a safety guarantee.
+Supabase authentication and the database remain the account and metadata services. B2 binaries, Gumroad external checkout and the static frontend remain separate. The private ClamAV scan queue, Supabase migration and Edge Functions are deployed; the GitHub Actions workflow is active and uses free hosted runners. A real upload-to-verdict scan has not yet been verified, so files remain private until the signed scan result and server checks succeed. Scans may be delayed, and a clean result is not a safety guarantee. See [SCANNING_SETUP.md](./SCANNING_SETUP.md) for owner verification steps.
 
 Advertising remains disabled until an AdSense publisher account and site are approved, ad units are configured, and Google Privacy & messaging consent messages are live. The deployment workflow can publish `ads.txt` from the public publisher ID. AdSense reporting credentials are separate Supabase Edge Function secrets; see [ADS_SETUP.md](./ADS_SETUP.md). No advertising impressions or revenue are fabricated.
 
