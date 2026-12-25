@@ -4,6 +4,13 @@ import { getAppPath } from "./navigation";
 const env = import.meta.env;
 export const supabaseUrl = env.VITE_SUPABASE_URL?.trim() ?? "";
 const publishableKey = env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ?? "";
+const requiredEnvironment = [
+  ["VITE_SUPABASE_URL", supabaseUrl],
+  ["VITE_SUPABASE_PUBLISHABLE_KEY", publishableKey],
+] as const;
+export const missingSupabaseEnvironmentVariables = requiredEnvironment
+  .filter(([, value]) => !value)
+  .map(([name]) => name);
 export const isSupabaseConfigured = Boolean(supabaseUrl && publishableKey);
 
 export const supabase = isSupabaseConfigured

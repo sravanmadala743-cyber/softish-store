@@ -53,13 +53,17 @@ Keep `verify_jwt = true`. The old `scan-submission-file` route is a disabled com
 
 Email/password signup, login, verification callbacks, password reset and password update are implemented with Supabase Auth. Review the Auth email-confirmation setting, configure a production SMTP sender and verify that confirmation and reset email templates use the requested redirect URLs before release.
 
-The custom domain is live. The owner reports the Auth redirects and OAuth provider settings now work on it. The source configuration lists the intended values below; this workspace cannot independently read the hosted Auth URL allow list because its Supabase CLI has no access token.
+The production app constructs callback URLs from the current site origin. Confirm the hosted allow list in **Authentication → URL Configuration → Redirect URLs**; the checked-in `supabase/config.toml` is a source template and does not update hosted Auth settings on its own.
 
 - **Site URL:** `https://softish.store/`
 - Add these URLs to the redirect allow list. Keep the legacy entries during the transition, then remove them after legacy-link sign-in is no longer needed:
 
 - `https://softish.store/auth/callback`
 - `https://softish.store/auth/reset`
+- `https://www.softish.store/auth/callback`
+- `https://www.softish.store/auth/reset`
+- `https://softish-store.pages.dev/auth/callback`
+- `https://softish-store.pages.dev/auth/reset`
 - `https://sravanmadala743-cyber.github.io/softish-store/auth/callback` (temporary transition)
 - `https://sravanmadala743-cyber.github.io/softish-store/auth/reset` (temporary transition)
 - `http://localhost:5173/auth/callback`

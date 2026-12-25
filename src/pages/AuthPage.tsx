@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { useAuth } from "../state/authContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { safeInAppReturnTo } from "../lib/navigation";
+import { missingSupabaseEnvironmentVariables } from "../lib/supabase";
 import { Brand } from "../components/Brand";
 import storeMark from "../assets/softish-mark.png";
 
@@ -81,7 +82,7 @@ export function AuthPage() {
         <h1 id="auth-title">{mode === "signup" ? "Come on in." : mode === "reset" ? "Let’s get you back in." : "Good to see you."}</h1>
         <p className="auth-intro">{mode === "signup" ? "Make an account to save games and apps or share something you’ve made." : mode === "reset" ? "Enter your email and we’ll send a password reset link if there’s an account for it." : "Sign in to pick up where you left off, save a few finds or share your own work."}</p>
 
-        {!configured ? <div className="integration-message" role="alert"><strong>Sign-in isn’t ready here yet.</strong><p>This version of Softish isn’t connected to its account service, so you can’t sign in or create an account right now. If you’re setting up a local copy, add the Supabase project URL and publishable key to your local <code>.env</code>.</p></div> : <>
+        {!configured ? <div className="integration-message" role="alert"><strong>Sign-in isn’t connected in this build.</strong><p>This build is missing <code>{missingSupabaseEnvironmentVariables.join(" and ")}</code>. {import.meta.env.PROD ? "Add the missing setting in Cloudflare Pages under Settings → Variables and Secrets → Production, then start a new production deployment. Vite reads these values while it builds the site." : "Add the missing setting to .env.local, then restart the Vite development server."}</p></div> : <>
           {mode !== "reset" && <div className="auth-providers" aria-label="Ways to sign in">
             <button type="button" className="auth-provider" onClick={() => void handleOAuth("google")} disabled={busy}><GoogleMark /> Continue with Google</button>
             <button type="button" className="auth-provider" onClick={() => void handleOAuth("github")} disabled={busy}><GitHubMark /> Continue with GitHub</button>

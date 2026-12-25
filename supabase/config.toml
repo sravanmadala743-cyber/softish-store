@@ -5,6 +5,10 @@ site_url = "https://softish.store/"
 additional_redirect_urls = [
   "https://softish.store/auth/callback",
   "https://softish.store/auth/reset",
+  "https://www.softish.store/auth/callback",
+  "https://www.softish.store/auth/reset",
+  "https://softish-store.pages.dev/auth/callback",
+  "https://softish-store.pages.dev/auth/reset",
   "https://sravanmadala743-cyber.github.io/softish-store/auth/callback",
   "https://sravanmadala743-cyber.github.io/softish-store/auth/reset",
   "http://localhost:5173/auth/callback",

@@ -13,7 +13,7 @@ Copy-Item .env.example .env.local
 npm run dev
 ```
 
-The production domain is `https://softish.store/`; the legacy GitHub Pages URL remains supported during DNS cutover. Vite normally serves the app at `http://localhost:5173/`. Supabase setup, redirects and provider requirements are in [SUPABASE_SETUP.md](./SUPABASE_SETUP.md). Backblaze B2 setup, rollout, tests and rollback are in [B2_STORAGE_SETUP.md](./B2_STORAGE_SETUP.md). Build and Pages instructions are in [DEPLOYMENT.md](./DEPLOYMENT.md). AdSense account, consent and setup requirements are in [ADS_SETUP.md](./ADS_SETUP.md). Publisher release channels and Butler/Wharf patch workflows are in [RELEASE_CHANNELS.md](./RELEASE_CHANNELS.md).
+The production domain is `https://softish.store/` on Cloudflare Pages; the legacy GitHub Pages URL remains available while the migration is verified. Vite normally serves the app at `http://localhost:5173/`. Supabase setup, redirects and provider requirements are in [SUPABASE_SETUP.md](./SUPABASE_SETUP.md). Backblaze B2 setup, rollout, tests and rollback are in [B2_STORAGE_SETUP.md](./B2_STORAGE_SETUP.md). Cloudflare Pages and legacy GitHub Pages build instructions are in [DEPLOYMENT.md](./DEPLOYMENT.md). AdSense account, consent and setup requirements are in [ADS_SETUP.md](./ADS_SETUP.md). Publisher release channels and Butler/Wharf patch workflows are in [RELEASE_CHANNELS.md](./RELEASE_CHANNELS.md).
 
 ## Checks
 
@@ -37,7 +37,7 @@ npm run preview
 - `supabase/functions/adsense-report/` — administrator-only, read-only AdSense reporting proxy; Google OAuth credentials remain in Supabase function secrets.
 - `src/pages/WhyAdsPage.tsx` and `src/pages/WhoIsSoftyPage.tsx` — public mascot-led information pages; Softy's story is discovered through store search.
 - `src/lib/advertising.ts` and `src/components/AdSlot.tsx` — approval-gated, lazy AdSense placements limited to the storefront, catalog and product routes.
-- `public/404.html` — GitHub Pages fallback that restores deep links before the React app starts.
+- `public/404.html` — GitHub Pages fallback; Cloudflare Pages builds omit it so unmatched app routes fall through to `index.html`.
 - `supabase/functions/cashfree-*` — retired Cashfree payment entry points kept as disabled compatibility routes; historical records remain preserved.
 - `src/lib/externalCheckout.ts` — strict HTTPS Gumroad product URL validation for seller-managed external checkout links.
 - `supabase/migrations/20261213190100_enable_external_gumroad_checkout.sql` — seller product-link fields and database constraints; does not create payment orders or entitlements.
@@ -46,7 +46,7 @@ npm run preview
 - `B2_STORAGE_SETUP.md` — Backblaze bucket/token setup, Edge secrets, CORS, rollout, tests and rollback.
 - `PAYMENT_SETUP.md` — external Gumroad checkout setup and its delivery, fee and purchase-history limits.
 - `PAYMENTS_RESEARCH.md` — official provider findings, the selected link-out approach and historical Cashfree review.
-- `.github/workflows/deploy.yml` — typecheck, lint, production build, SPA route fallback and GitHub Pages deployment.
+- `.github/workflows/deploy.yml` — retained GitHub Pages compatibility deployment; Cloudflare Pages builds from `main` separately.
 
 ## Product and distribution status
 
@@ -56,7 +56,7 @@ New B2 binaries remain private and are validated server-side using file signatur
 
 ## Live services and remaining setup
 
-The connected Supabase project has email signup enabled with email confirmation required. Google and GitHub OAuth are enabled and checked by the sign-in screen; Microsoft/Azure is disabled and is not offered. Supabase Auth production URLs are configured for GitHub Pages. Production SMTP and a database-assigned administrator account also need owner configuration. GitHub Pages uses the two public Supabase repository variables and the production workflow. New submissions do not use a malware-scanning service; the submission flow clearly discloses this to publishers and customers.
+The connected Supabase project has email signup enabled with email confirmation required. Google and GitHub OAuth are enabled and checked by the sign-in screen; Microsoft/Azure is disabled and is not offered. Supabase Auth redirects are allow-listed per host, including the custom domain, the Pages hostname and local Vite callbacks. Cloudflare Pages needs the two public Supabase variables in its Production build environment; the legacy GitHub Pages workflow still reads its own repository variables. Production SMTP and a database-assigned administrator account also need owner configuration. New submissions do not use a malware-scanning service; the submission flow clearly discloses this to publishers and customers.
 
 Advertising remains disabled until an AdSense publisher account and site are approved, ad units are configured, and Google Privacy & messaging consent messages are live. The deployment workflow can publish `ads.txt` from the public publisher ID. AdSense reporting credentials are separate Supabase Edge Function secrets; see [ADS_SETUP.md](./ADS_SETUP.md). No advertising impressions or revenue are fabricated.
 

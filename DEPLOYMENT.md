@@ -1,30 +1,56 @@
-# GitHub Pages deployment
+# Production deployment
 
-The storefront is a Vite static site. GitHub Actions builds the React app and publishes `dist/`. The built assets use relative paths; runtime routing supports both the legacy `https://sravanmadala743-cyber.github.io/softish-store/` URL and the new canonical domain `https://softish.store/`. The custom `public/404.html` fallback redirects deep links into the app shell and restores the original path before React Router starts.
+The production storefront is hosted on Cloudflare Pages at `https://softish.store/`. Cloudflare serves the static React/Vite frontend and provides its CDN. Supabase remains responsible for authentication, Postgres, RLS, Storage and Edge Functions. Backblaze B2 remains private binary storage, and paid product links continue to use Gumroad.
 
-## Repository setup
+## Cloudflare Pages settings
 
-1. Create or use the repository `<USERNAME>/softish-store` under the confirmed GitHub account.
-2. Push the project to the `main` branch.
-3. In **Settings → Pages**, select **GitHub Actions** as the build and deployment source if it is not already selected.
-4. In **Settings → Secrets and variables → Actions → Variables**, add:
-   - `VITE_SUPABASE_URL` — the Supabase project URL.
-   - `VITE_SUPABASE_PUBLISHABLE_KEY` — the Supabase publishable key. This key is designed for browser use; never add a service-role key here.
-   - `VITE_SUPABASE_STORAGE_TUS_URL` — optional override for a self-hosted or custom Storage endpoint.
-   - The `VITE_ADSENSE_*` variables from [ADS_SETUP.md](./ADS_SETUP.md) only after AdSense approval and privacy messaging setup. These values are public publisher/unit IDs, never secrets.
-5. Push to `main` or run **Build and deploy Softish Store** from the Actions tab.
+The connected Pages project is `softish-store`, built from the `main` branch of `sravanmadala743-cyber/softish-store`.
 
-The production address is `https://softish.store/`. The repository Pages setting now uses `softish.store`; GitHub reports the domain verified, HTTPS enforced, and its certificate approved. The legacy Pages URL remains supported by the runtime base-path detection.
+- Framework preset: Vite
+- Build command: `npm run build`
+- Build output directory: `dist`
+- Production domain: `https://softish.store`
+- Default Pages domain: `https://softish-store.pages.dev`
 
-## Custom domain status
+In **Workers & Pages → softish-store → Settings → Variables and Secrets**, add these public build settings to the **Production** environment:
 
-The apex A records point to GitHub Pages and the domain is verified. The `www` DNS alias is present, but GitHub's current certificate covers only `softish.store`; use the apex URL until HTTPS for `www.softish.store` is available. This repository publishes with a custom GitHub Actions workflow, so the repository's Pages setting controls the domain; a `CNAME` file does not configure a custom Actions deployment.
+- `VITE_SUPABASE_URL` — the Supabase project URL.
+- `VITE_SUPABASE_PUBLISHABLE_KEY` — the browser-safe publishable key. Never put a service-role key in a `VITE_` variable.
+- `VITE_SUPABASE_STORAGE_TUS_URL` — optional custom Storage endpoint.
+- The `VITE_ADSENSE_*` values from [ADS_SETUP.md](./ADS_SETUP.md), only after AdSense approval and consent setup.
 
-GitHub recommends verifying domain ownership before attaching a future custom domain. Its apex DNS targets are `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, and `185.199.111.153`; optional IPv6 targets are `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, and `2606:50c0:8003::153`. The optional `www` CNAME should point to `sravanmadala743-cyber.github.io` without the repository path.
+Vite embeds these values when it builds the site. After adding or changing a variable, run a new production deployment; editing the dashboard alone does not update the already-built files. The sign-in page names any required variable that is missing from a build.
+
+The Vite build removes the root `404.html` only when Cloudflare Pages is building. That lets Pages serve `index.html` for routes such as `/auth`, `/auth/callback`, `/auth/reset`, `/product/example`, and `/publisher`, so React Router can handle direct visits and refreshes. Non-Cloudflare builds retain `public/404.html` for the legacy GitHub Pages fallback; `src/main.tsx` restores the requested route before React Router starts.
+
+## Supabase Auth redirects
+
+Keep the Supabase Site URL set to `https://softish.store`. The app builds post-auth redirects from the current origin in `src/state/AuthProvider.tsx`; allow these exact paths in **Authentication → URL Configuration → Redirect URLs**:
+
+```text
+https://softish.store/auth/callback
+https://softish.store/auth/reset
+https://www.softish.store/auth/callback
+https://www.softish.store/auth/reset
+https://softish-store.pages.dev/auth/callback
+https://softish-store.pages.dev/auth/reset
+http://localhost:5173/auth/callback
+http://localhost:5173/auth/reset
+```
+
+The `www` and Pages host entries are only needed if those hosts will be used. Keep the legacy GitHub Pages callback entries until sign-in from that address is no longer needed. Google and GitHub's provider callback URI remains the Supabase project's `/auth/v1/callback`; these app URLs are the redirects after Supabase completes OAuth.
+
+## Backblaze B2 CORS
+
+Production uploads originate from `https://softish.store`, which is already included in the bucket's documented CORS policy. Add `https://softish-store.pages.dev` if testing uploads on the temporary Pages hostname. See [B2_STORAGE_SETUP.md](./B2_STORAGE_SETUP.md) for the exact CORS JSON and safe CLI command. B2 credentials remain Supabase Edge Function secrets; they are not Cloudflare build variables.
+
+## GitHub Pages compatibility
+
+The existing `.github/workflows/deploy.yml`, `public/404.html`, and legacy `github.io/softish-store` path are retained while Cloudflare production routes and authentication are verified. The GitHub Actions workflow still publishes its own compatibility build; it is not the production hosting configuration. Retire it only after the Cloudflare domain, direct-route refresh, email callbacks and OAuth callbacks have been checked.
 
 ## Local build
 
-Copy `.env.example` to `.env.local` and fill in the Supabase project URL and publishable key. Then run:
+Copy `.env.example` to `.env.local` and fill in the Supabase URL and publishable key, then run:
 
 ```sh
 npm ci
@@ -34,8 +60,14 @@ npm run build
 npm run dev
 ```
 
-For a local production preview, use `npm run preview`. Relative asset URLs and runtime base-path detection support both the custom domain root and the legacy `/softish-store/` project path.
+Vite normally serves the local app at `http://localhost:5173/`. To simulate Cloudflare's SPA output locally in PowerShell:
 
-The workflow uses repository variables because the Supabase URL and publishable key are public browser configuration. Supabase service-role credentials belong only to Supabase-managed Edge Function secrets and must never be committed or passed to Vite.
+```powershell
+$env:CF_PAGES = "1"
+npm run build
+Remove-Item Env:CF_PAGES
+```
 
-AdSense remains off by default. Do not set the consent-ready flag until the approved Google Privacy & messaging configuration is live. The deployment workflow writes `dist/ads.txt` only when a valid public publisher ID is supplied.
+That build should not contain a root `dist/404.html`. A normal build retains it for the legacy GitHub Pages fallback. Use `npm run preview` to inspect a production build locally.
+
+The Supabase URL and publishable key are public browser configuration. Supabase service-role credentials and B2 application keys belong only in their provider-managed server-side secret stores. AdSense remains off until the site is approved and Google consent messages are live; the GitHub workflow writes `ads.txt` only when given a valid public publisher ID.

@@ -44,12 +44,12 @@ The browser uploads multipart parts directly to B2 using short-lived signed `PUT
       "AllowedOrigins": [
         "https://softish.store",
         "https://www.softish.store",
+        "https://softish-store.pages.dev",
         "https://sravanmadala743-cyber.github.io",
         "http://localhost:5173"
       ],
-      "AllowedMethods": ["PUT", "GET", "HEAD"],
-      "AllowedHeaders": ["*"],
-      "ExposeHeaders": ["ETag"],
+      "AllowedMethods": ["PUT"],
+      "AllowedHeaders": ["content-type"],
       "MaxAgeSeconds": 3600
     }
   ]
