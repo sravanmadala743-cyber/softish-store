@@ -18,7 +18,11 @@ clamd --config-file=/etc/clamav/clamd.conf &
 tries=0
 until [ -S /run/clamav/clamd.ctl ]; do
   tries=$((tries + 1))
-  if [ "$tries" -gt 120 ]; then echo "ClamAV did not create its local socket" >&2; exit 1; fi
+  if [ "$tries" -gt 120 ]; then
+    echo "ClamAV did not create its local socket. Recent daemon log:" >&2
+    cat /var/log/clamav/clamd.log >&2 2>/dev/null || true
+    exit 1
+  fi
   sleep 1
 done
 
