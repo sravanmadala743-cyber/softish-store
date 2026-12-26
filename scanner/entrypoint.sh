@@ -6,10 +6,13 @@ set -eu
 : "${SUPABASE_SCAN_RESULT_URL:?SUPABASE_SCAN_RESULT_URL is required}"
 : "${STORAGE_HOST_ALLOWLIST:?STORAGE_HOST_ALLOWLIST is required}"
 
-# Refresh signatures before accepting scan jobs. FreshClam keeps them current
-# and notifies clamd to reload after subsequent updates.
-freshclam --quiet
-freshclam --daemon --checks=12 --user=clamav &
+# This runner handles one queued file and is then destroyed, so download the
+# official definitions once before starting clamd. Keep FreshClam output in the
+# container log: a failed or stalled mirror update must be diagnosable in the
+# GitHub Actions job, and must never be bypassed.
+echo "Refreshing ClamAV signature databases..."
+freshclam --stdout
+echo "ClamAV signatures downloaded; starting the scan daemon."
 clamd --config-file=/etc/clamav/clamd.conf &
 
 tries=0
@@ -19,4 +22,4 @@ until [ -S /run/clamav/clamd.ctl ]; do
   sleep 1
 done
 
-exec python /app/service.py
+exec python3 /app/service.py

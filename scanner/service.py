@@ -191,8 +191,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/readyz":
             try:
                 version = current_clamav_version()
-            except Exception:
-                self.send_json(503, {"ready": False})
+            except (OSError, RuntimeError) as exc:
+                # This endpoint is only published on the loopback interface by
+                # the workflow. A short reason helps distinguish a missing
+                # daemon from a stale signature database without exposing any
+                # credentials or storage URLs.
+                self.send_json(503, {"ready": False, "reason": str(exc)[:160]})
                 return
             self.send_json(200, {"ready": True, "engine": "ClamAV", "engineVersion": version})
             return
