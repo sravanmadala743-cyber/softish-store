@@ -126,7 +126,7 @@ def scan_private_object(ticket: dict[str, object]) -> dict[str, object]:
                 raise RuntimeError("Private storage integrity metadata changed before scanning.")
             verdict, digest, version = stream_to_clamd(response, int(ticket["expectedSize"]))
     except urllib.error.HTTPError as exc:
-        raise RuntimeError("Private storage did not authorize the scan download.") from exc
+        raise RuntimeError(f"Private storage denied the scan download with HTTP {exc.code}.") from None
     return {
         "scanId": ticket["scanId"],
         "fileId": ticket["fileId"],
@@ -148,9 +148,12 @@ def send_callback(result: dict[str, object]) -> None:
         "X-Softish-Timestamp": timestamp,
         "X-Softish-Signature": signature,
     })
-    with urllib.request.urlopen(request, timeout=30) as response:
-        if response.status not in (200, 202):
-            raise RuntimeError("The scan result could not be securely recorded.")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            if response.status not in (200, 202):
+                raise RuntimeError("The signed scan result was not accepted by the callback.")
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"The signed scan-result callback returned HTTP {exc.code}.") from None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -210,17 +213,29 @@ class Handler(BaseHTTPRequestHandler):
         if origin and origin not in ALLOWED_ORIGINS:
             self.send_json(403, {"error": "Origin is not allowed."})
             return
+        stage = "validating scan request"
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if length < 1 or length > 16384:
                 raise ValueError("Scan request is invalid or too large.")
             request = json.loads(self.rfile.read(length))
             ticket = verify_ticket(str(request.get("ticket", "")))
+            stage = "downloading and scanning the private file"
             result = scan_private_object(ticket)
+            stage = "recording the signed scan result"
             send_callback(result)
             self.send_json(202, {"accepted": True, "status": result["verdict"]}, cors=True)
         except Exception as exc:
             # The file remains quarantined unless a signed callback records a verdict.
+            if isinstance(exc, (RuntimeError, ValueError)):
+                safe_detail = str(exc)[:160]
+            elif isinstance(exc, urllib.error.URLError):
+                safe_detail = "network request failed"
+            elif isinstance(exc, (TimeoutError, socket.timeout)):
+                safe_detail = "operation timed out"
+            else:
+                safe_detail = type(exc).__name__
+            print(f"Private scan failed while {stage}: {safe_detail}.", flush=True)
             self.send_json(503, {"error": str(exc) if isinstance(exc, ValueError) else "The scan did not complete. The file remains quarantined."}, cors=True)
 
 
